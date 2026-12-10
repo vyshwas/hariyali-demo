@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hariyali: plant nurseries near you. Investor demo</title>
+<meta name="description" content="Clickable demo of Hariyali: order from plant nurseries near you, several in one cart. Fictional nurseries.">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/screens.css">
+<link rel="stylesheet" href="css/immersive.css">
+<link rel="stylesheet" href="css/market.css">
+<link rel="stylesheet" href="css/presenter.css">
+</head>
+<body>
+
+<!-- Shared SVG definitions: photo grades, pot shading -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="grade-clinic-floor" color-interpolation-filters="sRGB">
+      <feColorMatrix type="saturate" values=".85"/>
+      <feComponentTransfer>
+        <feFuncR type="linear" slope=".85"/><feFuncG type="linear" slope=".79"/><feFuncB type="linear" slope=".68"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="grade-clinic-plain" color-interpolation-filters="sRGB">
+      <feColorMatrix type="saturate" values=".85"/>
+      <feComponentTransfer>
+        <feFuncR type="linear" slope=".92"/><feFuncG type="linear" slope=".856"/><feFuncB type="linear" slope=".736"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="grade-clinic-counter" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="saturate" values=".85" result="sat"/>
+      <feComponentTransfer in="sat" result="graded">
+        <feFuncR type="linear" slope=".92"/><feFuncG type="linear" slope=".856"/><feFuncB type="linear" slope=".736"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/>
+      <feComponentTransfer in="blur" result="inv"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer>
+      <feComposite in="inv" in2="SourceAlpha" operator="in" result="edge"/>
+      <feFlood class="flood-wrap" flood-opacity=".3" result="fl"/>
+      <feComposite in="fl" in2="edge" operator="in" result="wrap"/>
+      <feMerge><feMergeNode in="graded"/><feMergeNode in="wrap"/></feMerge>
+    </filter>
+    <linearGradient id="pot-grad-terracotta" class="pg pg--terracotta" x1="0" x2="1" y1="0" y2="0">
+      <stop class="s-dark" offset="0"/><stop class="s-base" offset=".22"/><stop class="s-light" offset=".32"/><stop class="s-base" offset=".6"/><stop class="s-dark" offset="1"/>
+    </linearGradient>
+    <linearGradient id="pot-grad-charcoal" class="pg pg--charcoal" x1="0" x2="1" y1="0" y2="0">
+      <stop class="s-dark" offset="0"/><stop class="s-base" offset=".22"/><stop class="s-light" offset=".32"/><stop class="s-base" offset=".6"/><stop class="s-dark" offset="1"/>
+    </linearGradient>
+    <linearGradient id="pot-grad-ivory" class="pg pg--ivory" x1="0" x2="1" y1="0" y2="0">
+      <stop class="s-dark" offset="0"/><stop class="s-base" offset=".22"/><stop class="s-light" offset=".32"/><stop class="s-base" offset=".6"/><stop class="s-dark" offset="1"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="stage" id="stage" data-frame="on">
+  <div class="device" id="device">
+    <div class="app" id="app" data-screen="" data-state="loading">
+      <div class="screen" id="screen"></div>
+      <button class="demo-mark" id="demoMark" type="button" aria-haspopup="dialog">
+        <span class="demo-mark-icon" data-icon="info"></span><span>Demo</span>
+      </button>
+      <div class="layer" id="layer" data-open="false"></div>
+    </div>
+  </div>
+  <aside class="rail" id="rail" aria-label="Investor chapters"></aside>
+</div>
+
+<script src="js/icons.js"></script>
+<script src="js/brand.js"></script>
+<script src="js/data.js"></script>
+<script src="js/market-data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/router.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/world.js"></script>
+<script src="js/seatview.js"></script>
+<script src="js/nursery.js"></script>
+<script src="js/screens/start.js"></script>
+<script src="js/screens/market.js"></script>
+<script src="js/screens/finder.js"></script>
+<script src="js/screens/flow.js"></script>
+<script src="js/screens/confirm.js"></script>
+<script src="js/screens/after.js"></script>
+<script src="js/screens/styletile.js"></script>
+<script src="js/presenter.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

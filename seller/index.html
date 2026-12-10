@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Every relative path below (and every asset path in the shared data) resolves from the site root. -->
+<base href="../">
+<title>Hariyali for nurseries. Investor demo</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Clickable demo of the Hariyali nursery app: run your shop, take orders, see what sells. Fictional nursery.">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/screens.css">
+<link rel="stylesheet" href="css/market.css">
+<link rel="stylesheet" href="css/presenter.css">
+<link rel="stylesheet" href="css/seller.css">
+<link rel="stylesheet" href="css/seller-insights.css">
+</head>
+<body class="seller">
+
+<div class="stage" id="stage" data-frame="on">
+  <div class="device" id="device">
+    <div class="app" id="app" data-screen="" data-state="loading">
+      <div class="screen" id="screen"></div>
+      <button class="demo-mark" id="demoMark" type="button" aria-haspopup="dialog">
+        <span class="demo-mark-icon" data-icon="info"></span><span>Demo</span>
+      </button>
+      <div class="layer" id="layer" data-open="false"></div>
+    </div>
+  </div>
+  <aside class="rail" id="rail" aria-label="Investor chapters"></aside>
+</div>
+
+<script src="js/seller/config.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/brand.js"></script>
+<script src="js/data.js"></script>
+<script src="js/market-data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/router.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/seller/data.js"></script>
+<script src="js/seller/insights-data.js"></script>
+<script src="js/seller/ops.js"></script>
+<script src="js/seller/insights.js"></script>
+<script src="js/presenter.js"></script>
+<script src="js/seller/boot.js"></script>
+</body>
+</html>
