@@ -42,7 +42,7 @@
       if (!S.slot) { S.slot = D.slots[0]; Core.save(); }
       var q = D.quote;
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'seatview', title: 'Confirm' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'seatview', title: 'Confirm' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">Book the site check and confirm your quote.</h1>' +
           '<div class="gardener">' +
@@ -91,7 +91,7 @@
     render: function (host) {
       var max = 2400, st = D.nurseryStatus;
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'confirm', title: 'Your order' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'confirm', title: 'Your order' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">Your plants are being picked.</h1>' +
           '<ol class="timeline">' +

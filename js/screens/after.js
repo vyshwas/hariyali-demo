@@ -14,7 +14,7 @@
     render: function (host) {
       var b = D.bundles.filter(function (x) { return x.id === 'signature'; })[0];
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'order', title: 'Handover' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'order', title: 'Handover' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">Set up, and 12 of 12 healthy.</h1>' +
           '<div class="ho-hero">' + World.html({ interactive: false, finish: b.finish }) +
@@ -60,7 +60,7 @@
     tone: 'light', back: 'handover',
     render: function (host) {
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'handover', title: 'Care plan' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'handover', title: 'Care plan' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">Keep them healthy.</h1>' +
           '<p class="scr-lede t-body-l">A gardener visits twice a month, scores every plant and sends a photo report. Plants under care that decline are replaced free.</p>' +
@@ -101,7 +101,7 @@
     render: function (host) {
       var v = D.visit;
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'care', title: 'Care dashboard' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'care', title: 'Care dashboard' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">12 plants under care.</h1>' +
           '<p class="t-body-l dash-next"><span class="label"><span data-icon="calendar"></span>Next visit Fri 18 Dec</span></p>' +
@@ -130,7 +130,7 @@
     tone: 'light', back: 'dashboard',
     render: function (host) {
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'dashboard', title: 'About this demo' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'dashboard', title: 'About this demo' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">This is a demo.</h1>' +
           '<ul class="about-light">' +

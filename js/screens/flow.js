@@ -10,7 +10,7 @@
       var types = ['Café', 'Restaurant', 'Clinic', 'Studio', 'Office'];
       var water = ['Staff', 'No one', 'Cleaner'];
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'welcome', title: 'Your space' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'welcome', title: 'Your space' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">Tell us about your space.</h1>' +
           '<figure class="photo-card"><img src="assets/photos/space-clinic.jpg" alt="Your photo: the clinic reception, a curved wooden counter with a glass consult room behind it">' +
@@ -69,7 +69,7 @@
     render: function (host) {
       var reduced = Core.reduced();
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'request', title: 'Drafting' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'request', title: 'Drafting' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title" id="draftTitle">Reading your space.</h1>' +
           '<p class="label label--leaf"><span data-icon="layers"></span>AI-assisted draft</p>' +
@@ -122,7 +122,7 @@
     tone: 'light', back: 'drafting',
     render: function (host) {
       host.innerHTML =
-        '<section class="scr">' + Core.topbar({ back: 'drafting', title: 'Your options' }) +
+        '<section class="scr scr--flow">' + Core.topbar({ back: 'drafting', title: 'Your options' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">Three ways to green your waiting area.</h1>' +
           '<p class="scr-lede t-body-l">Drafted for a ' + rupee(S.budget) + ' budget. Choose one; your gardener confirms it after measuring the light.</p>' +

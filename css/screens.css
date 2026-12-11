@@ -257,3 +257,21 @@
 .st-radii { display: flex; gap: 12px; align-items: center; }
 .st-r { width: 72px; height: 48px; background: var(--shadenet); }
 .st-r-pill { border-radius: var(--r-pill); } .st-r-s { border-radius: var(--r-s); } .st-r-m { border-radius: var(--r-m); } .st-r-l { border-radius: var(--r-l); }
+
+/* ======================================================================
+   Wider screens: dark phone-frame scenes stay a centred phone-width column,
+   long reading screens get a comfortable line length.
+   ====================================================================== */
+@container (min-width: 700px) {
+  .screen:has(.scr--splash, .scr--welcome, .scr--locate, .scr--sv, .scr--nu) { background: var(--canopy); }
+  .scr--welcome { left: 50%; right: auto; width: 480px; transform: translateX(-50%); }
+  .scr--splash .splash-skip { bottom: 40px; }
+  .ho-hero { height: auto; aspect-ratio: 1600 / 1067; }
+  .st-swatches { grid-template-columns: repeat(8, 1fr); }
+}
+
+/* Older business flow: a centred reading column about 640px wide */
+@container (min-width: 700px) {
+  .scr--flow .scr-body, .scr--flow .scr-foot { padding-left: max(var(--gutter), calc((100cqi - 640px) / 2)); padding-right: max(var(--gutter), calc((100cqi - 640px) / 2)); }
+  .scr--flow .scr-lede { max-width: 52ch; }
+}

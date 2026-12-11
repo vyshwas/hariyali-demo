@@ -15,13 +15,21 @@
     return blank();
   }
   function write(s, why) {
-    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode: same-tab only */ }
+    try { localStorage.setItem(KEY, JSON.stringify(s)); lastSeen = localStorage.getItem(KEY); } catch (e) { /* private mode: same-tab only */ }
     emit({ why: why || 'change', local: true });
   }
   function emit(ev) { listeners.slice().forEach(function (fn) { try { fn(ev); } catch (e) { /* keep others */ } }); }
 
   /* Other tabs: the browser fires "storage" there, not in the tab that wrote. */
   window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) emit({ why: 'remote', local: false }); });
+  /* Phones pause background tabs and can drop those events: catch up when the tab is shown again. */
+  var lastSeen = null; try { lastSeen = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    var now = null; try { now = localStorage.getItem(KEY); } catch (e) { return; }
+    if (now !== lastSeen) { lastSeen = now; emit({ why: 'remote', local: false }); }
+  });
+  window.addEventListener('storage', function () { try { lastSeen = localStorage.getItem(KEY); } catch (e) { /* ignore */ } });
 
   function shopOf(s, nid) {
     if (!s.shops[nid]) s.shops[nid] = { items: {}, rule: null, promos: [], photoDate: null };

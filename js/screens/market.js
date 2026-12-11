@@ -527,12 +527,12 @@
         body.innerHTML =
           '<h1 class="t-display-l scr-title">' + t.count + (t.count === 1 ? ' plant' : ' plants') + ' from ' + t.nurseries + (t.nurseries === 1 ? ' nursery' : ' nurseries') + '.</h1>' +
           (t.nurseries > 1 ? '<p class="label label--leaf cart-split"><span data-icon="truck"></span>' + t.nurseries + ' separate deliveries. Each nursery packs and delivers its own plants.</p>' : '') +
-          t.g.map(cartGroup).join('') +
-          '<button class="other-n" type="button" data-go="home">' + Icon('store', 20) + '<span><span class="row-title">Add plants from another nursery</span><span class="row-sub">Same cart, one payment.</span></span>' + Icon('chevron', 18) + '</button>' +
-          '<div class="section"><h2 class="section-title">Bill details</h2>' + billRows(t) +
+          '<div class="two-col"><div class="two-main">' + t.g.map(cartGroup).join('') +
+          '<button class="other-n" type="button" data-go="home">' + Icon('store', 20) + '<span><span class="row-title">Add plants from another nursery</span><span class="row-sub">Same cart, one payment.</span></span>' + Icon('chevron', 18) + '</button></div>' +
+          '<div class="two-side"><div class="section"><h2 class="section-title">Bill details</h2>' + billRows(t) +
           '<p class="label bill-note"><span data-icon="info"></span>Each nursery sets its own prices and delivery charges.</p></div>' +
           '<div class="section"><div class="addr-row">' + Icon('home', 20) + '<div class="row-main"><p class="row-title">Deliver to ' + L.area + '</p><p class="row-sub">' + L.line + '</p></div>' +
-          '<button class="link-btn" type="button" id="cartAddr">Change</button></div></div>';
+          '<button class="link-btn" type="button" id="cartAddr">Change</button></div></div></div></div>';
         foot.innerHTML = '<button class="btn btn--block btn--split" type="button" data-go="checkout"><span class="num">' + rupee(t.pay) + '</span><span>Go to checkout' + Icon('arrow-right', 20) + '</span></button>';
         Core.hydrateIcons(body);
       }
@@ -600,6 +600,7 @@
         '<section class="scr scr--checkout">' + Core.topbar({ back: 'cart', title: 'Checkout' }) +
         '<div class="scr-body">' +
           '<h1 class="t-display-l scr-title">Check and pay.</h1>' +
+          '<div class="two-col"><div class="two-main">' +
           '<div class="section"><h2 class="section-title">Delivering to</h2><div class="addr-row">' + Icon('home', 20) + '<div class="row-main"><p class="row-title">' + L.area + '</p><p class="row-sub">' + L.line + '</p></div>' +
             '<button class="link-btn" type="button" id="coAddr">Change</button></div></div>' +
           '<div class="section"><h2 class="section-title">' + (t.nurseries > 1 ? t.nurseries + ' deliveries' : '1 delivery') + '</h2>' +
@@ -612,9 +613,9 @@
             '<div class="pay-opts" role="radiogroup" aria-labelledby="payLabel">' + PAY.map(function (p) {
               return '<button class="opt-row pay-opt" type="button" role="radio" aria-checked="' + (method === p[0]) + '" data-pay="' + p[0] + '"><span class="cmp-radio" aria-hidden="true"></span>' +
                 '<span class="row-main"><span class="row-title">' + p[1] + '</span><span class="row-sub">' + p[2] + '</span></span></button>';
-            }).join('') + '</div></div>' +
-          '<div class="section"><h2 class="section-title">Bill details</h2>' + billRows(t) +
-            '<p class="label bill-note">' + Icon('info', 16) + 'Arrival promise (proposed): report a damaged plant within 48 hours of delivery for a replacement or refund.</p></div>' +
+            }).join('') + '</div></div></div>' +
+          '<div class="two-side"><div class="section"><h2 class="section-title">Bill details</h2>' + billRows(t) +
+            '<p class="label bill-note">' + Icon('info', 16) + 'Arrival promise (proposed): report a damaged plant within 48 hours of delivery for a replacement or refund.</p></div></div></div>' +
         '</div>' +
         '<div class="scr-foot"><button class="btn btn--block btn--split" type="button" id="coPay"><span class="num">' + rupee(t.pay) + '</span><span id="coPayLabel">' + (method === 'cod' ? 'Place order' : 'Pay and place order') + Icon('arrow-right', 20) + '</span></button></div>' +
         '</section>';

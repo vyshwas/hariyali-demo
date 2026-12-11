@@ -208,3 +208,8 @@ button.plant:focus-visible { outline: 2px solid var(--leaf); outline-offset: 4px
 .ins-pass { color: var(--shadenet); }
 .ins-promise { font-weight: 560; }
 .ins-back { justify-self: center; }
+
+/* Wider screens: the seat view and nursery walk are built for a phone frame, so they stay a centred phone-width column. */
+@container (min-width: 700px) {
+  .scr--sv, .scr--nu { inset: 0 auto; left: 50%; width: 480px; transform: translateX(-50%); }
+}

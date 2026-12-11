@@ -237,3 +237,121 @@ select.input { appearance: auto; }
 .s-no .icon { color: var(--laterite); }
 .s-paidlist li { padding: 12px 0; border-top: 1px solid var(--mist); display: grid; gap: 4px; }
 .s-paidlist .label { display: flex; margin-top: 2px; }
+
+/* ======================================================================
+   Responsive layouts. The .app is a size container, so these react to the app's own width:
+   700px = tablet, 900px = two columns, 1000px = wide (side navigation).
+   Below 700px nothing here changes the phone layout.
+   ====================================================================== */
+
+/* Two-column wrappers (Today, one order, walk-in). On the phone they dissolve and the old order is kept with `order`. */
+.s-cols { display: flex; flex-direction: column; }
+.s-col { display: contents; }
+.scr--today .s-col--b > .s-shopsw { order: 1; }
+.scr--today .s-col--a > .s-alerts { order: 2; }
+.scr--today .s-col--b > .s-today { order: 3; }
+.scr--today .s-col--a > .s-sect { order: 4; }
+.scr--order .s-col--b > .s-trk { order: 1; }
+.scr--order .s-col--a > .s-sect { order: 2; }
+.scr--order .s-col--b > .s-sect { order: 3; }
+.scr--order .s-col--b > .s-sect:has(#odReport) { order: 4; }
+.s-wbill { display: none; }
+
+@container (min-width: 700px) {
+  .s-head { padding-left: var(--gutter); }
+  .s-foot { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .s-foot > .btn { justify-self: center; width: min(100%, 480px); }
+  .s-title { font-size: 2.25rem; }
+  .s-pagetitle { font-size: 2.25rem; }
+
+  /* Sign in: a centred card on the dark background */
+  .scr.scr--signin { align-items: center; justify-content: center; }
+  .scr.scr--signin .scr-body { flex: 0 1 auto; display: flex; flex-direction: column; width: min(480px, calc(100% - 48px)); padding: 28px 36px 12px;
+    background: var(--canopy-2); border-radius: var(--r-l) var(--r-l) 0 0; }
+  .scr.scr--signin .scr-foot { width: min(480px, calc(100% - 48px)); padding: 12px 36px 32px; border: 0; background: var(--canopy-2); border-radius: 0 0 var(--r-l) var(--r-l); }
+  .scr.scr--signin .scr-foot > .btn { width: 100%; }
+  .scr--signin .s-who { background: var(--canopy); }
+  .scr--signin .s-brand { padding-top: 4px; }
+
+  /* Single-column forms stay a comfortable width */
+  .scr--item .scr-body > *, .scr--delivery .scr-body > *, .scr--promo .scr-body > * { max-width: 600px; }
+
+  /* Orders: tabs are one tidy row */
+  .s-tabs { flex-wrap: wrap; }
+
+  /* More, model, credits: a readable centred column about 720px wide */
+  .scr--more, .scr--model, .scr--credits { --gutter: max(32px, calc((100cqi - 720px) / 2)); }
+  .scr--model .s-lede, .scr--credits .s-lede { max-width: 56ch; }
+
+  /* Shop header links side by side */
+  .s-links { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+  .scr--more .s-links { display: block; }
+}
+
+@container (min-width: 900px) {
+  /* Today */
+  .s-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; align-items: start; }
+  .s-cols--order { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .s-col { display: flex; flex-direction: column; min-width: 0; grid-row: 1; }
+  .s-col--a { grid-column: 1; }
+  .s-col--b { grid-column: 2; }
+  .scr--today .s-col > *, .scr--order .s-col > * { order: 0 !important; }
+  .scr--today .s-col--a > .s-alerts { margin-top: 8px; }
+  .scr--today .s-col--a > .s-sect:first-child { padding-top: 8px; }
+  .scr--order .s-trk { margin-top: 20px; }
+  .scr--order .s-col--b > .s-sect:first-child { padding-top: 20px; }
+  .s-alerts { gap: 16px; }
+
+  /* Orders: cards in two columns */
+  .s-olist { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .s-olist > li { min-width: 0; }
+
+  /* Shop: plants in two columns */
+  .s-plants { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+
+  /* Item, delivery, offer: the form on the left, a sticky preview on the right */
+  .scr--item .scr-body, .scr--delivery .scr-body, .scr--promo .scr-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); column-gap: 48px; align-content: start; align-items: start; }
+  .scr--item .scr-body > *, .scr--delivery .scr-body > *, .scr--promo .scr-body > * { max-width: none; }
+  .scr--delivery .scr-body > *, .scr--promo .scr-body > * { grid-column: 1; }
+  .scr--delivery .s-sentence, .scr--promo .s-prev { grid-column: 2; grid-row: 1 / span 14; position: sticky; top: 16px; align-self: start; margin-top: 8px; }
+  .scr--delivery .s-sentence { padding: 20px; }
+  .scr--delivery .s-sentence-t { font-size: 1.75rem; }
+  .scr--item .s-itemhead { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 16px; margin-top: 8px; }
+  .scr--item .scr-body > .section { grid-column: 1; grid-row: 1; }
+  .scr--item .scr-body > .s-toggles { grid-column: 1; grid-row: 2; }
+  .scr--promo .s-pickplants { max-height: 320px; overflow-y: auto; }
+
+  /* Offers list */
+  .scr--promos .s-promos { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+  .scr--promos .s-lede { max-width: 56ch; }
+
+  /* Walk-in: the plants on the left, the bill on the right */
+  .scr--walkin .scr-body:has(.s-wside) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); column-gap: 40px; align-content: start; align-items: start; }
+  .scr--walkin .scr-body:has(.s-wside) > * { grid-column: 1; }
+  .scr--walkin .scr-body:has(.s-wside) > .s-wside { grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 16px; margin-top: 8px; }
+  .s-wbill { display: block; padding: 18px; border-radius: var(--r-m); background: var(--paper); border: 1px solid var(--mist); }
+  .s-wb-lines { display: grid; gap: 8px; min-height: 48px; }
+  .s-wb-lines li { display: flex; justify-content: space-between; gap: 12px; }
+  .s-wb-tot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; padding-top: 12px; border-top: 1.5px solid var(--ink); font-weight: 700; }
+  .s-wb-tot .num { font-size: 1.75rem; line-height: 1.1; }
+  .scr--walkin .s-payblock { margin-top: 16px; }
+  .scr--walkin .s-payblock .rp-h { margin-top: 0; }
+}
+
+@container (min-width: 1000px) {
+  /* The bottom tab bar becomes a side navigation column (same buttons, same data-go) */
+  .scr:has(> .stabs) { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; --gutter: max(32px, calc((100cqi - 232px - var(--content-max)) / 2)); }
+  .scr:has(> .stabs) > * { grid-column: 2; }
+  .scr > .stabs { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-content: start; gap: 4px; padding: 20px 12px; border-top: 0; border-right: 1px solid var(--mist); overflow-y: auto; }
+  .scr > .stabs .stab { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 52px; padding: 0 14px 0 8px; border-radius: var(--r-m); font-size: 1rem; }
+  .scr > .stabs .stab:hover { background: color-mix(in srgb, var(--mist) 60%, var(--limestone)); }
+  .scr > .stabs .stab-ic { width: 40px; height: 36px; background: none; }
+  .scr > .stabs .stab[aria-current="page"] { background: color-mix(in srgb, var(--leaf) 50%, var(--paper)); }
+  .scr > .stabs .stab[aria-current="page"] .stab-ic { background: none; }
+  .scr > .stabs .stab-badge { right: 2px; }
+
+  .s-plants { column-gap: 40px; }
+  .s-olist { gap: 14px; }
+  .scr.scr--more { --gutter: max(32px, calc((100cqi - 232px - 720px) / 2)); }
+  .scr--more .s-head { padding-left: var(--gutter); }
+}

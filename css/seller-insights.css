@@ -161,3 +161,29 @@
 .need-name { display: block; }
 .scr--ins .row-main > .row-title, .scr--ins .row-main > .row-sub { display: block; }
 .ins-lead:last-child { margin-bottom: 0; }
+
+/* ======================================================================
+   Responsive layouts (container queries on the .app): 700px tablet, 900px two columns, 1000px wide.
+   ====================================================================== */
+@container (min-width: 700px) {
+  .ins-lede { max-width: 56ch; }
+  .ins-lead { font-size: 1.5rem; }
+  .heat-c { height: 52px; }
+  .heat-c.is-peak { height: 60px; }
+  .scr--in-plan .ins-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; align-items: stretch; }
+  .scr--in-plan .ins-main > :not(.plan) { grid-column: 1 / -1; }
+  .scr--in-plan .plan--paid { margin-top: 8px; }
+}
+
+@container (min-width: 900px) {
+  /* Overview: independent insights sit side by side; each keeps its sentence, chart and action together. */
+  .scr--insights .ins-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: stretch; }
+  .scr--insights .ins-main > :not(.ins-sec) { grid-column: 1 / -1; }
+  .scr--insights .ins-main > .ins-sec { min-width: 0; }
+  .scr--insights .ins-sec:has(.ins-nav) { align-self: start; }
+
+  /* Lists in two columns */
+  .need-list, .stk-list, .area-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; }
+  .need:nth-child(2), .stk:nth-child(2), .area:nth-child(2) { border-top: 0; padding-top: 4px; }
+  .ins-lead { max-width: 40ch; }
+}

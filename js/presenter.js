@@ -49,7 +49,7 @@
     return '<div class="rail-head">' + Logo({ variant: 'lockup', tone: 'dark', size: 32 }) +
       '<div class="rail-tools">' + otherLink('rail-tool rail-link') +
       '<button class="rail-tool" type="button" id="toolReduce" aria-pressed="' + (Core.state.reduce ? 'true' : 'false') + '">' + Icon('motion', 18) + 'Reduce motion</button>' +
-      '<button class="rail-tool" type="button" id="toolFrame" aria-pressed="' + (Core.state.frame === false ? 'false' : 'true') + '">' + Icon('device', 18) + 'Device frame</button>' +
+      '<button class="rail-tool" type="button" id="toolFrame" aria-pressed="' + (Core.state.frame === false ? 'false' : 'true') + '">' + Icon('device', 18) + 'Phone view</button>' +
       '<button class="rail-tool" type="button" id="toolReset">' + Icon('refresh', 18) + 'Reset demo</button>' +
       '</div></div>' +
       '<div class="rail-scroll"><ol class="chapters">' +
@@ -60,7 +60,7 @@
           '<span class="chapter-num">' + c.n + '</span><span class="chapter-name">' + c.name + '</span></button>' +
           (on ? body(c) : '') + '</li>';
       }).join('') + '</ol></div>' +
-      '<div class="rail-foot"><span class="kbd"><kbd>←</kbd> <kbd>→</kbd> chapters · <kbd>R</kbd> reduce motion · <kbd>D</kbd> device frame</span></div>';
+      '<div class="rail-foot"><span class="kbd"><kbd>←</kbd> <kbd>→</kbd> chapters · <kbd>R</kbd> reduce motion · <kbd>D</kbd> phone or full view</span></div>';
   }
 
   function paint() {

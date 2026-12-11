@@ -317,3 +317,70 @@
 .opart-rej { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--r-s); background: color-mix(in srgb, var(--laterite-soft) 32%, var(--paper)); }
 .opart.is-rejected { border-color: var(--laterite-soft); }
 .opart-reply b { font-weight: 700; color: var(--canopy); }
+
+/* ======================================================================
+   Wider screens. The app is a size container: 700px = tablet, 1000px = wide.
+   Phone layout (under 700px) is untouched.
+   ====================================================================== */
+@container (min-width: 700px) {
+  /* Home */
+  .home-body { padding-bottom: 104px; }
+  .shortcuts { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); overflow: visible; margin: 0; padding: 0; gap: 16px 12px; }
+  .sc { width: auto; }
+  .sc img { width: 76px; height: 76px; }
+  .filters { flex-wrap: wrap; overflow: visible; margin: 20px 0 0; padding: 2px 0 4px; }
+  .nlist { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+  .nlist > .empty { grid-column: 1 / -1; }
+  .finder-banner { padding: 18px 18px 18px 22px; }
+  .biz-card { margin-top: 24px; }
+
+  /* Shop: facts beside the contact buttons */
+  .shop-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .shop-head > .shop-name, .shop-head > .ncard-meta { grid-column: 1 / -1; }
+  .shop-head > .shop-facts { grid-column: 1; grid-row: 3 / span 3; margin-top: 4px; }
+  .shop-head > .shop-offer, .shop-head > .shop-contact { grid-column: 2; }
+  .shop-head > .shop-contact { align-self: end; }
+  .filters.tiers { flex-wrap: wrap; }
+  .mrow { grid-template-columns: 1fr 132px; }
+  .mrow-media { width: 132px; height: 132px; }
+
+  /* Cart and checkout: one column of content, a bill panel beside it from 900 */
+  .two-col { display: grid; gap: 0; }
+  .two-side .section:first-child { padding-top: 24px; }
+  .scr--cart .scr-body, .scr--checkout .scr-body { padding-bottom: 40px; }
+
+  /* Finder: questions in a centred column */
+  .scr--finder .scr-body { padding-left: max(var(--gutter), calc((100cqi - 640px) / 2)); padding-right: max(var(--gutter), calc((100cqi - 640px) / 2)); }
+  .scr--finder .scr-foot { padding-left: max(var(--gutter), calc((100cqi - 640px) / 2)); padding-right: max(var(--gutter), calc((100cqi - 640px) / 2)); }
+  .scr-lede { max-width: 52ch; }
+
+  /* Results: cards side by side */
+  .scr--results .scr-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
+  .scr--results .scr-body > :not(.rcard) { grid-column: 1 / -1; }
+  .scr--results .scr-body > .empty { grid-column: 1 / -1; }
+  .hits { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); margin: 14px 0 0; padding: 0 0 6px; overflow: visible; gap: 16px 12px; }
+  .hit-media img { width: 100%; }
+
+  /* Placed */
+  .scr--placed .scr-body { padding-top: 40px; }
+  .scr--placed .t-body-l { max-width: 60ch; }
+  .demo-bar { max-width: 640px; }
+
+  /* Locate: keep it as a centred phone-width scene */
+  .scr--locate { left: 50%; right: auto; width: 480px; transform: translateX(-50%); }
+}
+
+@container (min-width: 900px) {
+  .scr--cart .two-col, .scr--checkout .two-col { grid-template-columns: minmax(0, 1fr) 360px; column-gap: 40px; align-items: start; }
+  .two-side { position: sticky; top: 8px; }
+  .two-side .section:first-child { padding-top: 16px; }
+  .scr--checkout .two-side .section:first-child { padding-top: 24px; }
+  .menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+  .menu > .empty { grid-column: 1 / -1; }
+  .placed-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+@container (min-width: 1000px) {
+  .nlist { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .scr--results .scr-body { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+}

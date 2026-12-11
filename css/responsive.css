@@ -1,0 +1,34 @@
+/* Responsive shell, shared by the buyer app and the nursery app. Loaded last.
+   The app is a size container (.app in presenter.css), so everything below reacts to the app's own width,
+   not the window: a phone, a tablet, or a laptop with the device frame switched off.
+   Screen-specific layouts live in market.css, screens.css, seller.css and seller-insights.css,
+   using the same breakpoints: 700px (tablet) and 1000px (wide). */
+
+/* Readable column on wide screens. --gutter is the side padding that centres content in at most --content-max. */
+.screen { --content-max: 1040px; --gutter: 20px; }
+@container (min-width: 700px) {
+  .screen { --gutter: max(32px, calc((100cqi - var(--content-max)) / 2)); }
+  .scr-body { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .scr-foot { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .scr-foot > .btn--block, .scr-foot > .btn { justify-self: center; width: min(100%, 480px); }
+  .topbar { padding-left: calc(var(--gutter) - 12px); }
+
+  /* Sheets become centred dialogs. */
+  .sheet {
+    inset: 0; margin: auto; width: min(560px, calc(100% - 48px)); height: fit-content; max-height: 86%;
+    border-radius: var(--r-l); padding: 24px 24px 28px;
+  }
+  /* Toast and cart bar sit centred instead of stretching edge to edge. */
+  .toast { left: 0; right: 0; margin-inline: auto; width: max-content; max-width: min(520px, calc(100% - 40px)); }
+  .cartbar-slot { left: 0; right: 0; margin-inline: auto; width: min(560px, calc(100% - 24px)); }
+  /* Nursery app tab bar: same bar, tabs gathered in the middle. */
+  .stabs { padding-left: max(4px, calc((100% - 640px) / 2)); padding-right: max(4px, calc((100% - 640px) / 2)); }
+}
+
+/* Laptop and desktop with "Device frame" switched off: the app becomes a full website beside the investor rail. */
+@media (min-width: 1100px) {
+  .stage[data-frame="off"] { align-items: stretch; justify-content: stretch; gap: 32px; padding: 16px 32px 16px 16px; }
+  .stage[data-frame="off"] .device { flex: 1 1 auto; min-width: 0; width: auto; height: auto; transform: none; }
+  .stage[data-frame="off"] .app { width: 100%; height: 100%; border-radius: var(--r-m); }
+  .stage[data-frame="off"] .rail { flex: none; width: 440px; height: auto; }
+}

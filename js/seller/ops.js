@@ -302,12 +302,13 @@
       var n = nursery(), open = isOpen(), hr = hours(), now = new Date();
       var alerts = newOrders();
       var body =
-        '<div class="s-shopsw' + (open ? '' : ' is-closed') + '"><div class="row-main"><p class="s-shopsw-t">' + (open ? 'Shop is open' : 'Shop is closed') + '</p>' +
+        '<div class="s-cols"><div class="s-col s-col--a">' +
+        (alerts.length ? '<div class="s-alerts" aria-label="New orders">' + alerts.map(alertCard).join('') + '</div>' : '') +
+        '<div class="section s-sect"><h2 class="section-title">Needs attention</h2>' + attention() + '</div></div>' +
+        '<div class="s-col s-col--b"><div class="s-shopsw' + (open ? '' : ' is-closed') + '"><div class="row-main"><p class="s-shopsw-t">' + (open ? 'Shop is open' : 'Shop is closed') + '</p>' +
           '<p class="row-sub">' + (open ? 'Open till ' + hr.to + '. Buyers can order.' : 'Buyers can\'t order right now.') + '</p></div>' +
           sw('swOpen', open, 'Shop is open', 'open') + '</div>' +
-        (alerts.length ? '<div class="s-alerts" aria-label="New orders">' + alerts.map(alertCard).join('') + '</div>' : '') +
-        todayNumbers() +
-        '<div class="section s-sect"><h2 class="section-title">Needs attention</h2>' + attention() + '</div>' +
+        todayNumbers() + '</div></div>' +
         '<div class="s-walk"><div class="row-main"><p class="row-title">Someone at the counter?</p><p class="row-sub">Record the sale in a few taps.</p></div>' +
           '<button class="btn' + (alerts.length ? ' btn--ghost' : '') + ' btn--small" type="button" data-go="walkin">Walk-in sale</button></div>';
       host.innerHTML = tabScreen('scr--today', 'today', n.name, DAY[now.getDay()] + ' ' + dm(now) + ' · ' + n.area, body);
@@ -458,8 +459,8 @@
       var body =
         '<div class="s-ohead"><div><h2 class="t-display-l s-otitle">' + rupee(tot(o)) + '</h2><p class="row-sub">' + esc(buyerLabel(o)) + ' · ' + when(o.placedAt) + '</p></div>' +
           '<span class="s-pill ' + (o.status === 'new' ? 's-pill--new' : (o.status === 'rejected' ? 's-pill--off' : '')) + '"><span class="dot" aria-hidden="true"></span>' + stateLabel + '</span></div>' +
-        tracker +
-        '<div class="section s-sect"><h2 class="section-title">' + plural(o.count, 'plant', 'plants') + '</h2>' + items + bill + '</div>' + buyer + rep;
+        '<div class="s-cols s-cols--order"><div class="s-col s-col--b">' + tracker + buyer + rep + '</div>' +
+        '<div class="s-col s-col--a"><div class="section s-sect"><h2 class="section-title">' + plural(o.count, 'plant', 'plants') + '</h2>' + items + bill + '</div></div></div>';
       host.innerHTML = subScreen('scr--order', 'orders', title, body, foot);
       var root = host.querySelector('.scr');
       function on(id, fn) { var b = root.querySelector(id); if (b) b.addEventListener('click', fn); }
@@ -793,18 +794,26 @@
       }
       var body =
         '<h2 class="t-display-l s-otitle s-pagetitle">Record a walk-in sale.</h2>' +
-        '<p class="label s-youpay">' + Icon('chart', 16) + 'Recording walk-in sales makes your insights cover your whole shop, not just app orders.</p>' +
+        '<p class="label s-youpay">' + ic('chart', 16) + 'Recording walk-in sales makes your insights cover your whole shop, not just app orders.</p>' +
         '<ul class="s-wlist">' + its.map(function (it) {
           return '<li class="s-wrow' + (it.soldOut ? ' is-out' : '') + '"><img class="thumb thumb--lg" src="' + plantPhoto(it) + '" alt="' + esc(plantName(it)) + '" loading="lazy"><span class="row-main"><span class="row-title">' + esc(plantName(it)) + '</span><span class="row-sub">' + esc(it.size) + '</span><span class="srow-price num">' + rupee(it.price) + '</span></span>' +
             (it.soldOut ? '<span class="label label--warn">Sold out</span>' :
               '<span class="stepper s-step" data-step="' + it.id + '"><button type="button" data-m="-1" aria-label="One less ' + esc(plantName(it)) + '">' + Icon('minus', 18) + '</button><span class="num" data-q aria-live="polite">0</span><button type="button" data-m="1" aria-label="One more ' + esc(plantName(it)) + '">' + Icon('plus', 18) + '</button></span>') + '</li>';
         }).join('') + '</ul>' +
-        '<h3 class="rp-h" id="wkPayL">How did they pay?</h3><div class="chip-row s-payrow" role="radiogroup" aria-labelledby="wkPayL">' +
-          '<button class="chip s-paychip" type="button" role="radio" aria-checked="true" data-pay="cash">Cash</button><button class="chip s-paychip" type="button" role="radio" aria-checked="false" data-pay="upi">UPI</button></div>';
+        '<div class="s-wside"><div class="s-wbill" aria-label="This sale"><h3 class="section-title">This sale</h3><ul class="s-wb-lines" id="wkLines"></ul><p class="s-wb-tot"><span>Total</span><span class="num" id="wkTot2">' + rupee(0) + '</span></p></div>' +
+        '<div class="s-payblock"><h3 class="rp-h" id="wkPayL">How did they pay?</h3><div class="chip-row s-payrow" role="radiogroup" aria-labelledby="wkPayL">' +
+          '<button class="chip s-paychip" type="button" role="radio" aria-checked="true" data-pay="cash">Cash</button><button class="chip s-paychip" type="button" role="radio" aria-checked="false" data-pay="upi">UPI</button></div></div></div>';
       host.innerHTML = subScreen('scr--walkin', 'today', 'Walk-in sale', body,
         '<button class="btn btn--block btn--split s-big" type="button" id="wkSave" disabled><span class="num" id="wkTot">' + rupee(0) + '</span><span>Save sale' + Icon('check', 20) + '</span></button>');
       var root = host.querySelector('.scr'), saveBtn = root.querySelector('#wkSave');
-      function paint() { var t = sum(); root.querySelector('#wkTot').textContent = rupee(t.sum); saveBtn.disabled = !t.count; }
+      function paint() {
+        var t = sum(); root.querySelector('#wkTot').textContent = rupee(t.sum); saveBtn.disabled = !t.count;
+        root.querySelector('#wkTot2').textContent = rupee(t.sum);
+        root.querySelector('#wkLines').innerHTML = its.filter(function (it) { return qty[it.id]; }).map(function (it) {
+          return '<li><span>' + qty[it.id] + ' × ' + esc(plantName(it)) + '</span><span class="num">' + rupee(qty[it.id] * it.price) + '</span></li>';
+        }).join('') || '<li class="row-sub">Nothing added yet.</li>';
+      }
+      paint();
       $$('[data-step]', root).forEach(function (s) {
         var id = s.getAttribute('data-step');
         s.addEventListener('click', function (e) {
