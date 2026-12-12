@@ -133,9 +133,32 @@
       '<h1 class="topbar-title t-caption">' + o.title + '</h1></header>';
   }
 
+  /* Read a picked photo into a small JPEG data URL (longest side max px), so it fits in browser storage.
+     Resolves '' when there is no file or it cannot be read. */
+  function readPhoto(file, max) {
+    return new Promise(function (resolve) {
+      if (!file || !/^image\//.test(file.type || '')) { resolve(''); return; }
+      var fr = new FileReader();
+      fr.onerror = function () { resolve(''); };
+      fr.onload = function () {
+        var img = new Image();
+        img.onerror = function () { resolve(''); };
+        img.onload = function () {
+          var m = max || 480, k = Math.min(1, m / Math.max(img.naturalWidth, img.naturalHeight));
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          try { resolve(c.toDataURL('image/jpeg', 0.72)); } catch (e) { resolve(''); }
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
   window.Core = {
     state: state, save: save, reset: reset, reduced: reduced, $: $, $$: $$, rupee: rupee, wait: wait,
     hydrateIcons: hydrateIcons, buildCoords: buildCoords, openSheet: openSheet, closeSheet: closeSheet,
-    sheetOpen: function () { return !!sheetCtx; }, toast: toast, preload: preload, topbar: topbar
+    sheetOpen: function () { return !!sheetCtx; }, toast: toast, preload: preload, topbar: topbar, readPhoto: readPhoto
   };
 })();

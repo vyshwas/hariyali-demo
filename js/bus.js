@@ -14,9 +14,13 @@
     } catch (e) { /* fall through */ }
     return blank();
   }
+  /* Returns false when the browser would not save (storage full, e.g. too many photos, or private mode). */
+  var lastOk = true;
   function write(s, why) {
-    try { localStorage.setItem(KEY, JSON.stringify(s)); lastSeen = localStorage.getItem(KEY); } catch (e) { /* private mode: same-tab only */ }
+    lastOk = true;
+    try { localStorage.setItem(KEY, JSON.stringify(s)); lastSeen = localStorage.getItem(KEY); } catch (e) { lastOk = false; }
     emit({ why: why || 'change', local: true });
+    return lastOk;
   }
   function emit(ev) { listeners.slice().forEach(function (fn) { try { fn(ev); } catch (e) { /* keep others */ } }); }
 
@@ -68,12 +72,12 @@
     var s = read(), sh = shopOf(s, nid);
     sh.items[itemId] = sh.items[itemId] || {};
     Object.keys(patch).forEach(function (k) { sh.items[itemId][k] = patch[k]; });
-    write(s, 'shop');
+    return write(s, 'shop');
   }
   function setShop(nid, patch) {
     var s = read(), sh = shopOf(s, nid);
     Object.keys(patch).forEach(function (k) { sh[k] = patch[k]; });
-    write(s, 'shop');
+    return write(s, 'shop');
   }
   /* promo: { id, title, kind:'percent'|'flat'|'freeDelivery', value, min, items: null|[itemIds], active } */
   function savePromo(nid, p) {
@@ -100,6 +104,6 @@
   function on(fn) { listeners.push(fn); return function off() { listeners = listeners.filter(function (f) { return f !== fn; }); }; }
 
   window.Bus = { KEY: KEY, read: read, orders: orders, order: order, addOrder: addOrder, updateOrder: updateOrder,
-    shop: shop, setItem: setItem, setShop: setShop, savePromo: savePromo, removePromo: removePromo, activePromos: activePromos,
+    saved: function () { return lastOk; }, shop: shop, setItem: setItem, setShop: setShop, savePromo: savePromo, removePromo: removePromo, activePromos: activePromos,
     seed: seed, reset: reset, on: on };
 })();

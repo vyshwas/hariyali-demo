@@ -16,8 +16,9 @@
   function textMatch(q) {
     q = q.toLowerCase().replace(/plants?/g, '').trim();
     return function (it) {
-      var p = D.plants[it.plant], t = D.traits[it.plant];
-      var hay = (p.name + ' ' + p.latin + ' ' + it.size + ' ' + t.light.join(' ') + ' light ' + t.size.join(' ') + ' ' + D.careLabel[t.care]).toLowerCase();
+      var p = D.plants[it.plant], t = D.traits[it.plant], info = (D.info || {})[it.plant] || {};
+      var hay = (p.name + ' ' + p.latin + ' ' + it.size + ' ' + (t ? '' : it.pot + ' ') + (info.names || []).join(' ') + ' ' +
+        (t ? t.light.join(' ') + ' light ' + t.size.join(' ') + ' ' + D.careLabel[t.care] : (it.kind === 'soil' ? 'soil mix compost fertiliser manure' : 'pot planter'))).toLowerCase();
       return !q || q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
     };
   }
@@ -26,9 +27,11 @@
     var s = S.search || { label: 'your answers', preset: S.finder || {} };
     var pre = s.preset || {}, crit = criteria(pre), tm = pre.q ? textMatch(pre.q) : null;
     var total = crit.length;
-    var rows = D.nurseriesM.map(function (n) {
-      var hits = n.items.map(function (it) {
+    /* Nurseries that don't deliver here are left out. Planters and soil only show up in a typed search. */
+    var rows = D.nurseriesM.filter(function (n) { return M().delivers(n); }).map(function (n) {
+      var hits = n.items.filter(function (it) { return D.traits[it.plant] || tm; }).map(function (it) {
         var t = D.traits[it.plant];
+        if (!t) return { it: it, score: 0, ok: tm(it) && !total };
         var score = crit.reduce(function (s2, f) { return s2 + (f(it, t) ? 1 : 0); }, 0);
         return { it: it, score: score, ok: tm ? tm(it) : true };
       }).filter(function (h) { return h.ok && !h.it.soldOut && (total === 0 || h.score >= Math.max(1, total - 1)); });   // sold-out plants are left out of results
@@ -89,7 +92,7 @@
   /* ---------------- Results: nurseries with the matching plants on top ---------------- */
   function hitCard(h, total) {
     var p = D.plants[h.it.plant];
-    return '<li class="hit"><div class="hit-media"><img src="' + p.photo + '" alt="' + p.name + '" loading="lazy">' +
+    return '<li class="hit"><div class="hit-media"><button class="hit-open" type="button" data-item="' + h.it.id + '"><img src="' + D.photoOf(h.it) + '" alt="See ' + p.name + ', ' + h.it.size + '" loading="lazy"></button>' +
       (total ? '<span class="hit-score' + (h.score === total ? ' is-full' : '') + '">' + (h.score === total ? 'Fits all ' + total : h.score + ' of ' + total) + '</span>' : '') + '</div>' +
       '<p class="hit-name">' + p.name + '</p><p class="row-sub">' + h.it.size + '</p>' +
       '<div class="hit-foot"><span class="num hit-price">' + rupee(h.it.price) + '</span><span data-ctl="' + h.it.id + '">' + M().addCtl(h.it) + '</span></div></li>';
@@ -101,17 +104,18 @@
       var r = search(), s = r.s;
       var back = s.finder ? 'finder' : 'home';
       var nHits = r.rows.reduce(function (x, y) { return x + y.hits.length; }, 0);
+      var goods = r.rows.some(function (y) { return y.hits.some(function (h) { return h.it.kind !== 'plant'; }); });
       host.innerHTML =
         '<section class="scr scr--results">' + Core.topbar({ back: back, title: 'Results' }) +
         '<div class="scr-body">' +
-          '<h1 class="t-title res-h">' + (nHits ? nHits + ' matching ' + (nHits === 1 ? 'plant' : 'plants') + ' at ' + r.rows.length + (r.rows.length === 1 ? ' nursery' : ' nurseries') : 'No match nearby') + '</h1>' +
+          '<h1 class="t-title res-h">' + (nHits ? nHits + ' matching ' + (goods ? (nHits === 1 ? 'item' : 'items') : (nHits === 1 ? 'plant' : 'plants')) + ' at ' + r.rows.length + (r.rows.length === 1 ? ' nursery' : ' nurseries') : 'No match nearby') + '</h1>' +
           '<p class="row-sub res-sub">For ' + s.label + '. Best matches first, nearest nurseries first. Sold-out plants are left out.' + (s.finder ? ' <button class="link-btn" type="button" data-go="finder">Edit answers</button>' : '') + '</p>' +
-          (r.pets ? '<p class="label label--warn res-pets"><span data-icon="info"></span>None of these demo plants are pet-safe. Keep them out of reach of pets and small children.</p>' : '') +
+          (r.pets ? '<p class="label label--warn res-pets"><span data-icon="info"></span>None of these plants are pet-safe. Keep them out of reach of pets and small children.</p>' : '') +
           (r.rows.length ? r.rows.map(function (row) {
             var n = row.n, shown = row.hits.slice(0, 4), more = row.hits.length - shown.length, off = M().nurseryOff(n);
             return '<article class="rcard' + (off ? ' is-closed' : '') + '">' +
               '<button class="rcard-head" type="button" data-shop="' + n.id + '">' +
-                '<img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + ', demo photo" loading="lazy">' +
+                '<img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + '" loading="lazy">' +
                 '<span class="row-main"><span class="row-title">' + n.name + '</span>' +
                 '<span class="ncard-meta">' + M().ratingPill(n) + '<span class="sep">·</span><span class="tab">' + (off || n.eta) + '</span><span class="sep">·</span><span class="tab">' + n.km + ' km</span></span>' +
                 '<span class="row-sub">' + M().ruleText(n) + '</span></span>' + Icon('chevron', 18) + '</button>' +
@@ -127,7 +131,9 @@
       M().bindCart(root, function () { M().paintBar(root); });
       root.addEventListener('click', function (e) {
         var sh = e.target.closest('[data-shop]');
-        if (sh) { S.shop = sh.getAttribute('data-shop'); S.tier = 'all'; Core.save(); Router.go('shop', { force: true }); }
+        if (sh) { S.shop = sh.getAttribute('data-shop'); Core.save(); Router.go('shop', { force: true }); return; }
+        var it = e.target.closest('[data-item]');
+        if (it) { S.shop = it.getAttribute('data-item').split('-')[0]; M().openItem(it.getAttribute('data-item')); }
       });
     }
   });

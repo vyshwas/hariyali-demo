@@ -187,3 +187,10 @@
   .need:nth-child(2), .stk:nth-child(2), .area:nth-child(2) { border-top: 0; padding-top: 4px; }
   .ins-lead { max-width: 40ch; }
 }
+
+/* Stock planner: weeks of supply and out-of-stock counts */
+.stk-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.stk-kpis > div { display: grid; gap: 2px; align-content: start; padding: 12px; border-radius: var(--r-m); background: var(--paper); border: 1px solid var(--mist); }
+.stk-kpis dt { font-size: var(--fs-caption); font-weight: 640; color: var(--granite); line-height: 1.25; }
+.stk-kpis dd.num { font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
+.ins-btn--quiet { color: var(--granite); }

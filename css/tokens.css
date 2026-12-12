@@ -4,16 +4,16 @@
   --canopy: #0D1B14;
   --ink: var(--canopy);
   --canopy-2: #16291F;
-  --limestone: #F2F5F0;
+  --limestone: #F5F9F3;
   --paper: #FFFFFF;
-  --mist: #DCE3DC;
+  --mist: #E1EADF;
   --granite: #55635B;
   --fog: #A9B8AE;
 
   /* Brand and signal */
-  --shadenet: #0E6F66;
-  --shadenet-deep: #0A544E;
-  --leaf: #C9EC5F;
+  --shadenet: #2B7A4B;
+  --shadenet-deep: #1F5E39;
+  --leaf: #D3F07E;
   --laterite: #B8492A;
   --laterite-soft: #E9B49F;
   --sun: #F2C443;
@@ -36,7 +36,7 @@
   /* Radius scale */
   --r-pill: 999px;
   --r-s: 8px;
-  --r-m: 16px;
+  --r-m: 14px;
   --r-l: 28px;
 
   /* Spacing (4px base) */

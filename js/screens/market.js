@@ -105,7 +105,7 @@
     return '<div class="stepper" role="group" aria-label="' + nm + ' quantity">' +
       '<button type="button" data-dec="' + it.id + '" aria-label="Remove one ' + nm + '">' + Icon('minus', 16) + '</button>' +
       '<span class="num" aria-live="polite">' + q + '</span>' +
-      '<button type="button" data-inc="' + it.id + '" aria-label="Add one more ' + nm + '">' + Icon('plus', 16) + '</button></div>';
+      '<button type="button" data-inc="' + it.id + '" aria-label="Add one more ' + nm + '"' + (q >= D.stockOf(it) ? ' aria-disabled="true" class="is-max"' : '') + '>' + Icon('plus', 16) + '</button></div>';
   }
   /* Delegated add / + / - for any screen; repaints each control and calls back. */
   function bindCart(root, after) {
@@ -113,12 +113,16 @@
       var b = e.target.closest('[data-add],[data-inc],[data-dec]'); if (!b) return;
       var id = b.getAttribute('data-add') || b.getAttribute('data-inc') || b.getAttribute('data-dec');
       var wasEmpty = !Object.keys(S.cart || {}).length;
+      if (!b.hasAttribute('data-dec')) {
+        var left = D.stockOf(D.itemById(id));
+        if (qty(id) + 1 > left) { Core.toast('Only ' + left + ' in stock at this nursery.'); return; }
+      }
       setQty(id, qty(id) + (b.hasAttribute('data-dec') ? -1 : 1));
       Core.$$('[data-ctl="' + id + '"]', root).forEach(function (slot) {
         slot.innerHTML = addCtl(D.itemById(id));
         var again = slot.querySelector('[data-inc],[data-add]'); if (again && document.activeElement === document.body) again.focus();
       });
-      if (wasEmpty && b.hasAttribute('data-add')) Core.toast('Added. You can add plants from other nurseries to the same cart.');
+      if (wasEmpty && b.hasAttribute('data-add')) Core.toast('Added. You can add from other nurseries to the same cart.');
       if (after) after(id);
     });
   }
@@ -140,9 +144,9 @@
     var wa = kind === 'whatsapp';
     Core.openSheet({
       title: (wa ? 'WhatsApp ' : 'Call ') + who,
-      html: '<p class="t-body-l">' + (wa ? 'Opens WhatsApp with ' + who + '.' : 'Starts a phone call to ' + who + '.') + '</p>' +
-        '<p class="label contact-note">' + Icon('info', 16) + 'Demo: number hidden. Nothing is dialled or sent.</p>' +
-        '<button class="btn btn--block" type="button" data-sheet-close>Got it</button>',
+      html: '<p class="t-body-l">' + (wa ? 'Chat with ' + who + ' on WhatsApp about your order.' : 'Call ' + who + ' about your order.') + '</p>' +
+        '<p class="label contact-note">' + Icon('shield', 16) + 'Hariyali connects you. Your number stays private, and so does theirs.</p>' +
+        '<button class="btn btn--block" type="button" data-sheet-close>' + (wa ? 'Open WhatsApp' : 'Call now') + '</button>',
       focus: '.btn'
     });
   }
@@ -165,7 +169,7 @@
         '<div class="field"><label class="field-label" for="locSearch">Search for area or street</label>' +
         '<input class="input" id="locSearch" type="search" placeholder="For example, HSR Layout" autocomplete="off"></div>' +
         '<button class="loc-row loc-row--gps" type="button" id="locGps">' + Icon('target', 20) + '<span><span class="row-title">Use my current location</span><span class="row-sub">Uses your phone\'s location</span></span></button>' +
-        '<p class="section-title loc-sub">Areas with demo nurseries</p>' +
+        '<p class="section-title loc-sub">Areas we serve</p>' +
         '<ul class="loc-list" id="locList">' + D.manualAreas.map(function (a, i) {
           return '<li><button class="loc-row" type="button" data-area="' + i + '">' + Icon('pin', 20) + '<span><span class="row-title">' + a.area + '</span><span class="row-sub">' + a.line + '</span></span></button></li>';
         }).join('') + '</ul>',
@@ -209,7 +213,7 @@
       } else {
         setLoc({ area: A.area, line: A.line, source: 'gps-far' });
         Router.go('home');
-        setTimeout(function () { Core.toast('You are ' + Math.round(km) + ' km from the demo area. Showing demo nurseries around HSR Layout, Bengaluru.'); }, 400);
+        setTimeout(function () { Core.toast('You are ' + Math.round(km) + ' km from HSR Layout. Hariyali starts there, so these are nurseries around HSR Layout, Bengaluru.'); }, 400);
       }
     }, function (err) {
       if (btn) { btn.disabled = false; btn.querySelector('.btn-label').textContent = 'Use my current location'; }
@@ -246,30 +250,50 @@
   /* ---------------- Screen: home (nursery list) ---------------- */
   var FILTERS = [
     ['free', 'Free delivery', function (n) { return n.rule.type === 'threshold' && n.km <= n.rule.radius && delivers(n); }],
-    ['near', 'Within 2 km', function (n) { return n.km <= 2; }],
     ['top', 'Rating 4.5+', function (n) { return n.rating >= 4.5; }],
     ['open', 'Open now', function (n) { return !n.closed; }]
   ];
-  var PLACE = ['‘snake plant’', '‘low light plants’', '‘peace lily’', '‘hanging plants’', '‘floor plants’'];
+  /* Distance filter: 100 m to 2 km. Nurseries farther than that are listed only if they deliver 5 km or more. */
+  var DIST_MIN = 100, DIST_MAX = 2000, FAR_KM = 5;
+  function distM() { var v = +S.distM; return v >= DIST_MIN && v <= DIST_MAX ? v : DIST_MAX; }
+  function distText(m) { return m < 1000 ? m + ' m' : (m / 1000).toFixed(m % 1000 ? 1 : 0) + ' km'; }
+  var PLACE = ['‘snake plant’', '‘low light plants’', '‘peace lily’', '‘terracotta pot’', '‘potting mix’'];
   var placeTimer = null;
 
-  function nurseryCard(n) {
+  function nurseryCard(n, far) {
     var fav = (S.favs || []).indexOf(n.id) >= 0;
     var offer = n.rule.type === 'flat' ? 'Flat ' + rupee(n.rule.fee) + ' delivery' : 'Free delivery above ' + rupee(n.rule.min);
     var off = nurseryOff(n);
     return '<article class="ncard' + (off ? ' is-closed' : '') + '">' +
-      '<a class="ncard-link" href="#shop" data-shop="' + n.id + '" aria-label="' + n.name + ', rated ' + n.rating + ', ' + n.km + ' km' + (off ? ', ' + (n.closed ? 'closed, ' : '') + off : '') + (D.promos(n.id).length && !off ? ', offer: ' + promoText(D.promos(n.id)[0]) : '') + '"></a>' +
-      '<div class="ncard-media"><img class="' + n.crop + '" src="' + n.photo + '" alt="' + n.name + ', demo photo" loading="lazy">' +
+      '<a class="ncard-link" href="#shop" data-shop="' + n.id + '" aria-label="' + n.name + ', rated ' + n.rating + ', ' + n.km + ' km' + (off ? ', ' + off : '') + (D.promos(n.id).length && !off ? ', offer: ' + promoText(D.promos(n.id)[0]) : '') + '"></a>' +
+      '<div class="ncard-media"><img class="' + n.crop + '" src="' + n.photo + '" alt="' + n.name + '" loading="lazy">' +
         '<span class="ncard-shade"></span>' +
         (off ? '<span class="ncard-closed">' + off + '</span>' : '<span class="ncard-offer">' + offer + '</span>' + offerBadge(n)) +
         '<button class="ncard-fav" type="button" data-fav="' + n.id + '" aria-pressed="' + fav + '" aria-label="Save ' + n.name + '">' + Icon('heart', 20) + '</button>' +
       '</div>' +
       '<div class="ncard-body">' +
         '<h3 class="ncard-name">' + n.name + '</h3>' +
-        '<p class="ncard-meta">' + ratingPill(n) + '<span class="tab">(' + n.count + ')</span><span class="sep">·</span><span class="tab">' + (n.closed ? 'Closed' : (off ? 'Not deliverable' : n.eta)) + '</span><span class="sep">·</span><span class="tab">' + n.km + ' km</span></p>' +
+        '<p class="ncard-meta">' + ratingPill(n) + '<span class="tab">(' + n.count + ')</span><span class="sep">·</span><span class="tab">' + (n.closed ? 'Closed' : n.eta) + '</span><span class="sep">·</span><span class="tab">' + n.km + ' km</span></p>' +
         '<p class="ncard-sub">' + n.kinds + '</p>' +
-        '<p class="ncard-sub">' + n.area + '</p>' +
+        '<p class="ncard-sub">' + n.area + (far ? ' · <b class="ncard-far">Delivers up to ' + n.rule.maxKm + ' km</b>' : '') + '</p>' +
       '</div></article>';
+  }
+  /* "Not sure what to buy?" Two ways to find plants without knowing names. Sits inside the list, after two nurseries. */
+  function discoverHtml() {
+    return '<section class="discover" aria-labelledby="discH"><h2 class="home-h" id="discH">Not sure what to buy?</h2><div class="discover-row">' +
+      '<button class="disc-card disc-card--soft" type="button" data-go="finder"><span class="disc-ic">' + Icon('sliders', 22) + '</span>' +
+        '<span class="disc-t">Answer 6 quick questions</span><span class="disc-s">Light, care, size, budget. No plant names needed.</span></button>' +
+      '<button class="disc-card" type="button" data-go="snap"><span class="disc-ic">' + Icon('camera', 22) + '</span>' +
+        '<span class="disc-t">Find plants from a photo</span><span class="disc-s">A photo of your room, or an AI picture you like.</span></button>' +
+      '</div></section>';
+  }
+  /* A placed order that is still on its way: a way back to it (and to the nursery's contact buttons). */
+  function liveOrderChip() {
+    var o = S.lastOrder;
+    if (!o || !o.parts) return '';
+    var open = o.parts.filter(function (p) { return (p.status || 'accepted') !== 'rejected' && !((p.status || 'accepted') === 'accepted' && (p.step || 0) >= 3); }).length;
+    if (!open) return '';
+    return '<button class="live-order" type="button" data-go="placed">' + Icon('truck', 18) + '<span>Order ' + o.id + ' is on its way</span>' + Icon('chevron', 16) + '</button>';
   }
 
   Router.register('home', {
@@ -278,6 +302,7 @@
       if (!S.loc) { S.loc = { area: D.demoArea.area, line: D.demoArea.line, source: 'default' }; Core.save(); }
       var L = loc();
       var on = S.homeFilters || [];
+      var dm = distM();
       host.innerHTML =
         '<section class="scr scr--home">' +
         '<header class="home-head">' +
@@ -286,46 +311,77 @@
             '<span class="addr-txt"><span class="addr-area">' + L.area + Icon('chevron-down', 18) + '</span><span class="addr-line">' + L.line + '</span></span></button>' +
         '</header>' +
         '<div class="scr-body home-body" id="homeBody">' +
+          liveOrderChip() +
+          '<section class="hero" aria-labelledby="heroT">' +
+            '<div class="hero-txt"><p class="hero-tag num" id="heroTag">Nearby · ' + distText(dm) + '</p>' +
+            '<h1 class="hero-t" id="heroT">Nurseries around you</h1>' +
+            '<p class="hero-s" id="heroS"></p></div>' +
+            '<svg class="hero-art" viewBox="0 0 132 96" aria-hidden="true" focusable="false">' +'<circle class="ha-ring" cx="74" cy="52" r="40"/><circle class="ha-ring2" cx="74" cy="52" r="26"/>' +'<path class="ha-leaf" d="M30 62c-2-16 0-30 6-40 3 12 2 26-2 40z"/><path class="ha-leaf2" d="M36 62c2-13 7-23 15-29-1 11-6 21-12 29z"/><path class="ha-leaf2" d="M28 62c-5-10-6-19-4-27 5 7 7 16 7 27z"/>' +'<path class="ha-terra" d="M20 60h30l-4 26H24z"/><rect class="ha-terra-rim" x="18" y="58" width="34" height="6" rx="2"/>' +'<circle class="ha-leaf" cx="78" cy="40" r="10"/><circle class="ha-leaf2" cx="66" cy="48" r="9"/><circle class="ha-leaf2" cx="90" cy="49" r="9"/><circle class="ha-leaf" cx="79" cy="55" r="8"/>' +'<path class="ha-ivory" d="M62 62h34l-4 26H66z"/>' +'<path class="ha-leaf2" d="M112 70c-6-6-8-12-7-18 5 4 8 10 7 18zM114 70c1-8 5-13 11-15-1 6-5 11-11 15z"/>' +'<path class="ha-char" d="M104 68h20l-3 18h-14z"/>' +'<path class="ha-pin" d="M78 4c-6 0-10 4-10 10 0 7 10 16 10 16s10-9 10-16c0-6-4-10-10-10z"/><circle class="ha-pin-dot" cx="78" cy="14" r="3.5"/>' +'</svg>' +
+          '</section>' +
           '<form class="search" id="searchForm" role="search">' +
-            '<label class="sr-only" for="q">Search plants or nurseries</label>' +
+            '<label class="sr-only" for="q">Search plants, pots or soil</label>' +
             '<span class="search-ic">' + Icon('search', 20) + '</span>' +
             '<input class="search-in" id="q" type="search" autocomplete="off" placeholder="Search for ' + PLACE[0] + '">' +
-            '<button class="search-finder" type="button" data-go="finder" aria-label="Plant finder: answer 6 questions">' + Icon('sliders', 20) + '<span>Finder</span></button>' +
+            '<button class="search-dist" type="button" id="distChip" aria-label="Change distance">' + Icon('sliders', 16) + '<span class="num" id="distChipV">' + distText(dm) + '</span></button>' +
           '</form>' +
-          '<button class="finder-banner" type="button" data-go="finder">' +
-            '<span class="fb-txt"><span class="fb-t">Don\'t know the plant\'s name?</span><span class="fb-s">Answer 6 quick questions. We find it at nurseries near you.</span></span>' +
-            '<span class="fb-go">' + Icon('arrow-right', 20) + '</span></button>' +
-          '<h2 class="home-h">What are you looking for?</h2>' +
+          '<h2 class="home-h home-h--first">What are you looking for?</h2>' +
           '<ul class="shortcuts">' + D.shortcuts.map(function (s) {
             return '<li><button class="sc" type="button" data-sc="' + s.id + '"><img src="' + s.photo + '" alt="' + s.name + ' example plant" loading="lazy"><span>' + s.name + '</span></button></li>';
           }).join('') + '</ul>' +
+          '<div class="dist" role="group" aria-labelledby="distL">' +
+            '<div class="dist-top"><span class="dist-l" id="distL">Distance</span><output class="dist-v num" id="distV" for="distIn">Within ' + distText(dm) + '</output></div>' +
+            '<input class="dist-in" id="distIn" type="range" min="' + DIST_MIN + '" max="' + DIST_MAX + '" step="100" value="' + dm + '" aria-label="Show nurseries within this distance" aria-valuetext="Within ' + distText(dm) + '">' +
+            '<div class="dist-ends" aria-hidden="true"><span>100 m</span><span>2 km</span></div>' +
+          '</div>' +
           '<div class="filters" role="group" aria-label="Filter nurseries">' + FILTERS.map(function (f) {
             var p = on.indexOf(f[0]) >= 0;
             return '<button class="fchip" type="button" data-f="' + f[0] + '" aria-pressed="' + p + '">' + f[1] + (p ? Icon('close', 14) : '') + '</button>';
           }).join('') + '</div>' +
-          '<h2 class="home-h home-count" id="homeCount"></h2>' +
-          '<div class="nlist" id="nlist"></div>' +
-          '<p class="label demo-note"><span data-icon="info"></span>Demo: these nurseries are fictional, with sample prices and delivery terms.</p>' +
+          '<h2 class="home-h home-count" id="homeCount" aria-live="polite"></h2>' +
+          '<div id="nlist"></div>' +
           '<button class="biz-card" type="button" data-go="welcome">' +
-            '<span><span class="row-title">Setting up a café, clinic or office?</span><span class="row-sub">Plants chosen for your space, checked at the nursery and cared for after.</span></span>' +
+            '<span><span class="row-title">Set up a space</span><span class="row-sub">A café, clinic or office: plants chosen for the space, and cared for after.</span></span>' +
             Icon('arrow-right', 20) + '</button>' +
         '</div>' +
         '<div class="cartbar-slot" id="cartbarSlot"></div>' +
         '</section>';
       var root = host.querySelector('.scr');
       function paintList() {
-        var act = S.homeFilters || [];
-        var list = D.nurseriesM.filter(function (n) {
-          return FILTERS.every(function (f) { return act.indexOf(f[0]) < 0 || f[2](n); });
+        var act = S.homeFilters || [], km = distM() / 1000;
+        var pass = D.nurseriesM.filter(function (n) {
+          return delivers(n) && FILTERS.every(function (f) { return act.indexOf(f[0]) < 0 || f[2](n); });
         });
-        list.sort(function (a, b) { return (nurseryOff(a) ? 1 : 0) - (nurseryOff(b) ? 1 : 0); });
-        var openN = list.filter(function (n) { return !nurseryOff(n); }).length;
-        root.querySelector('#homeCount').textContent = openN + (openN === 1 ? ' nursery delivers' : ' nurseries deliver') + ' to ' + L.area;
-        root.querySelector('#nlist').innerHTML = list.length ? list.map(nurseryCard).join('') :
-          '<div class="empty"><p class="row-title">No nursery matches these filters.</p><button class="link-btn" type="button" id="clearF">Clear filters</button></div>';
+        var near = pass.filter(function (n) { return n.km <= km; });
+        var far = pass.filter(function (n) { return n.km > km && n.rule.maxKm >= FAR_KM; });
+        var byOpen = function (a, b) { return (a.closed ? 1 : 0) - (b.closed ? 1 : 0) || a.km - b.km; };
+        near.sort(byOpen); far.sort(byOpen);
+        var openN = near.filter(function (n) { return !n.closed; }).length;
+        var offN = near.filter(function (n) { return D.promos(n.id).length; }).length;
+        var itemN = near.reduce(function (s, n) { return s + (n.menu || []).filter(function (it) { return !it.soldOut; }).length; }, 0);
+        root.querySelector('#heroS').textContent = near.length + (near.length === 1 ? ' nursery' : ' nurseries') + (offN ? ' · ' + offN + (offN === 1 ? ' offer' : ' offers') : '') + ' · ' + itemN + ' items';
+        root.querySelector('#homeCount').textContent = near.length ?
+          openN + (openN === 1 ? ' nursery' : ' nurseries') + ' within ' + distText(distM()) + (openN === 1 ? ' delivers' : ' deliver') + ' to ' + L.area :
+          'No nursery within ' + distText(distM());
+        var cards = near.map(function (n) { return nurseryCard(n, false); });
+        var html = '<div class="nlist">' + cards.slice(0, 2).join('') + '</div>' + discoverHtml() +
+          (cards.length > 2 ? '<div class="nlist">' + cards.slice(2).join('') + '</div>' : '');
+        if (!near.length) html = '<div class="empty"><p class="row-title">' + (act.length ? 'No nursery nearby matches these filters.' : 'Nothing this close yet.') + '</p>' +
+          (act.length ? '<button class="link-btn" type="button" id="clearF">Clear filters</button>' : '<button class="link-btn" type="button" id="widen">Show nurseries within 2 km</button>') + '</div>' + discoverHtml();
+        if (far.length) html += '<h2 class="home-h home-far">Farther away, and they deliver to you</h2><div class="nlist">' + far.map(function (n) { return nurseryCard(n, true); }).join('') + '</div>';
+        root.querySelector('#nlist').innerHTML = html;
         Core.hydrateIcons(root);
       }
       paintList(); paintBar(root);
+      var dIn = root.querySelector('#distIn'), dV = root.querySelector('#distV');
+      function setDist(v, repaint) {
+        S.distM = v; Core.save();
+        dIn.value = v; dV.textContent = 'Within ' + distText(v); dIn.setAttribute('aria-valuetext', 'Within ' + distText(v));
+        dIn.style.setProperty('--fill', ((v - DIST_MIN) / (DIST_MAX - DIST_MIN) * 100).toFixed(1) + '%');
+        root.querySelector('#distChipV').textContent = distText(v); root.querySelector('#heroTag').textContent = 'Nearby · ' + distText(v);
+        if (repaint) paintList();
+      }
+      setDist(dm, false);
+      dIn.addEventListener('input', function () { setDist(+dIn.value, true); });
       root.addEventListener('click', function (e) {
         var fav = e.target.closest('[data-fav]');
         if (fav) {
@@ -335,8 +391,9 @@
           S.favs = f; Core.save(); fav.setAttribute('aria-pressed', i < 0);
           return;
         }
+        if (e.target.closest('#distChip')) { root.querySelector('.dist').scrollIntoView({ behavior: Core.reduced && Core.reduced() ? 'auto' : 'smooth', block: 'center' }); dIn.focus({ preventScroll: true }); return; }
         var sh = e.target.closest('[data-shop]');
-        if (sh) { e.preventDefault(); S.shop = sh.getAttribute('data-shop'); S.tier = 'all'; Core.save(); Router.go('shop', { force: true }); return; }
+        if (sh) { e.preventDefault(); S.shop = sh.getAttribute('data-shop'); Core.save(); Router.go('shop', { force: true }); return; }
         var fc = e.target.closest('[data-f]');
         if (fc) {
           var k = fc.getAttribute('data-f'), a = (S.homeFilters || []).slice(), j = a.indexOf(k);
@@ -351,6 +408,7 @@
           Core.$$('[data-f]', root).forEach(function (b) { b.setAttribute('aria-pressed', 'false'); b.innerHTML = FILTERS.filter(function (x) { return x[0] === b.getAttribute('data-f'); })[0][1]; });
           paintList(); return;
         }
+        if (e.target.closest('#widen')) { setDist(DIST_MAX, true); return; }
         var sc = e.target.closest('[data-sc]');
         if (sc) {
           var s = D.shortcuts.filter(function (x) { return x.id === sc.getAttribute('data-sc'); })[0];
@@ -377,40 +435,79 @@
   });
 
   /* ---------------- Screen: shop (one nursery) ---------------- */
-  /* Sheet shared by every menu row: the plant photo, the nursery bench, what the photos mean. */
-  function photoSheet(it) {
-    var n = D.nurseryById(it.nursery), p = plantOf(it);
-    Core.openSheet({
-      title: 'Photos from ' + n.name,
-      html: '<figure class="pho"><img class="pho-img" src="' + p.photo + '" alt="' + p.name + ', stand-in photo"><figcaption class="row-sub">' + p.name + ' · ' + it.size + ' · ' + it.pot + '</figcaption></figure>' +
-        '<figure class="pho"><img class="pho-img ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + ' bench, stand-in photo"><figcaption class="row-sub">The bench at ' + n.name + ', ' + n.photoDate + '</figcaption></figure>' +
-        '<p class="t-body-l pho-text">This nursery photographs the plants it has now, every week. Your plant comes from this batch.</p>' +
-        '<p class="label label--warn pho-demo">' + Icon('info', 16) + 'Demo: stand-in photos until partner nurseries send their own.</p>'
+  /* Sort and filter for one nursery's list. Care and light only apply to plants. */
+  var SHOP_F = [
+    { key: 'sort', label: 'Sort', opts: [['', 'Recommended'], ['low', 'Price: low to high'], ['high', 'Price: high to low']] },
+    { key: 'price', label: 'Price', opts: [['', 'Any price'], ['u300', 'Under ₹300'], ['m', '₹300 to ₹700'], ['o700', 'Above ₹700']] },
+    { key: 'care', label: 'Care', opts: [['', 'Any care'], ['easy', 'Easy care'], ['some', 'Some care']] },
+    { key: 'light', label: 'Light', opts: [['', 'Any light'], ['low', 'Low light'], ['medium', 'Medium light'], ['bright', 'Bright light']] }
+  ];
+  function shopFilters() { return S.shopF || {}; }
+  function passShopF(it, f) {
+    if (f.price === 'u300' && !(it.price < 300)) return false;
+    if (f.price === 'm' && !(it.price >= 300 && it.price <= 700)) return false;
+    if (f.price === 'o700' && !(it.price > 700)) return false;
+    var t = D.traits[it.plant];
+    if (f.care && !(t && (t.care === f.care || (f.care === 'some' && t.care === 'easy')))) return false;
+    if (f.light && !(t && t.light.indexOf(f.light) >= 0)) return false;
+    return true;
+  }
+  function activeF(f) { return SHOP_F.filter(function (g) { return f[g.key]; }); }
+  function optLabel(key, v) { var g = SHOP_F.filter(function (x) { return x.key === key; })[0]; var o = g.opts.filter(function (x) { return x[0] === v; })[0]; return o ? o[1] : ''; }
+  function filterSheet(done) {
+    var f = Object.assign({}, shopFilters());
+    var sheet = Core.openSheet({
+      title: 'Sort and filter',
+      html: SHOP_F.map(function (g) {
+        return '<h3 class="rp-h" id="sf-' + g.key + '">' + g.label + '</h3><div class="chip-row" role="radiogroup" aria-labelledby="sf-' + g.key + '">' + g.opts.map(function (o) {
+          return '<button class="chip" type="button" role="radio" aria-checked="' + ((f[g.key] || '') === o[0]) + '" data-sf="' + g.key + '" data-v="' + o[0] + '">' + o[1] + '</button>';
+        }).join('') + '</div>';
+      }).join('') +
+      '<p class="label sf-note">' + Icon('info', 16) + 'Care and light apply to plants only.</p>' +
+      '<div class="sf-acts"><button class="btn btn--ghost" type="button" id="sfClear">Clear all</button><button class="btn" type="button" id="sfGo">Show results</button></div>',
+      focus: '#sfGo'
+    });
+    sheet.el.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-sf]');
+      if (c) {
+        var k = c.getAttribute('data-sf'); f[k] = c.getAttribute('data-v');
+        Core.$$('[data-sf="' + k + '"]', sheet.el).forEach(function (o) { o.setAttribute('aria-checked', o === c); });
+        return;
+      }
+      if (e.target.closest('#sfClear')) { f = {}; Core.$$('[data-sf]', sheet.el).forEach(function (o) { o.setAttribute('aria-checked', o.getAttribute('data-v') === ''); }); return; }
+      if (e.target.closest('#sfGo')) { S.shopF = f; Core.save(); Core.closeSheet(true); done(); }
     });
   }
-
+  function stockNote(it) {
+    var u = D.stockOf(it);
+    if (it.soldOut) return '';
+    return u <= 5 ? '<p class="mrow-stock is-low">Only ' + u + ' left</p>' : '<p class="mrow-stock">In stock</p>';
+  }
   function itemRow(it) {
     var p = plantOf(it), t = D.traits[it.plant], n = D.nurseryById(it.nursery);
+    var tags = t ? '<p class="mrow-tags"><span>' + Icon('sun', 14) + p.light + '</span><span>' + Icon('drop', 14) + D.careLabel[t.care] + '</span></p>' :
+      '<p class="mrow-tags"><span>' + Icon(it.kind === 'soil' ? 'leaf' : 'home', 14) + (it.kind === 'soil' ? 'Soil and feed' : 'Planter') + '</span></p>';
     return '<li class="mrow' + (it.soldOut ? ' is-out' : '') + '">' +
+      '<a class="mrow-link" href="#product" data-item="' + it.id + '" aria-label="' + p.name + ', ' + it.size + ', ' + rupee(it.price) + '. See details"></a>' +
       '<div class="mrow-txt">' +
         (it.best ? '<p class="mrow-best">' + Icon('star', 12) + 'Bestseller</p>' : '') +
         '<h3 class="mrow-name">' + p.name + '</h3>' +
         '<p class="mrow-price num">' + rupee(it.price) + '</p>' +
         '<p class="mrow-sub">' + it.size + ' · ' + it.pot + '</p>' +
-        '<p class="mrow-tags"><span>' + Icon('sun', 14) + p.light + '</span><span>' + Icon('drop', 14) + D.careLabel[t.care] + '</span></p>' +
-        (it.soldOut ? '<p class="mrow-out">Sold out · back in stock soon (the nursery updates this)</p>' : '') +
+        tags + stockNote(it) +
+        (it.soldOut ? '<p class="mrow-out">Sold out · back in stock soon</p>' : '') +
       '</div>' +
-      '<div class="mrow-media"><button class="mrow-photo" type="button" data-photo="' + it.id + '" aria-label="See photos from ' + n.name + ': ' + p.name + '">' +
-          '<img src="' + p.photo + '" alt="' + p.name + '" loading="lazy"><span class="mrow-tag">Nursery photo · ' + n.photoDate + '</span></button>' +
+      '<div class="mrow-media"><span class="mrow-photo"><img src="' + D.photoOf(it) + '" alt="' + p.name + ' at ' + n.name + '" loading="lazy"></span>' +
         '<span class="mrow-ctl" data-ctl="' + it.id + '">' + addCtl(it) + '</span></div>' +
       '</li>';
   }
+  function openItem(id) { S.item = id; Core.save(); Router.go('product', { force: true }); }
 
   Router.register('shop', {
     tone: 'light', back: 'home',
     render: function (host) {
       var n = D.nurseryById(S.shop) || D.nurseriesM[0];
-      var tier = S.tier || 'all';
+      if (S.shopSeen !== n.id) { S.shopSeen = n.id; S.shopCat = 'all'; S.shopF = {}; Core.save(); }
       var r = n.rule;
       host.innerHTML =
         '<section class="scr scr--shop">' + Core.topbar({ back: 'home', title: '' }) +
@@ -422,46 +519,57 @@
               '<li>' + Icon('pin', 18) + '<span><b class="tab">' + n.km + ' km</b> · ' + n.area + '</span></li>' +
               '<li>' + Icon('clock', 18) + '<span>' + (n.closed ? '<b>Closed.</b> ' + n.closed : '<b class="tab">' + n.eta + '</b> · ' + n.open) + '</span></li>' +
               (delivers(n) ?
-                '<li>' + Icon('truck', 18) + '<span><b>' + ruleText(n) + '</b>' + (r.type === 'threshold' ? ' · ' + rupee(r.fee) + ' otherwise' : '') + '<span class="row-sub shop-own">The nursery sets this and delivers your plants itself.</span></span></li>' :
-                '<li class="is-warn">' + Icon('truck', 18) + '<span><b>Doesn\'t deliver to ' + loc().area + '.</b> It delivers within ' + r.maxKm + ' km only.<span class="row-sub shop-own">Choose another nursery, or visit this one in person.</span></span></li>') +
+                '<li>' + Icon('truck', 18) + '<span><b>' + ruleText(n) + '</b>' + (r.type === 'threshold' ? ' · ' + rupee(r.fee) + ' otherwise' : '') + '<span class="row-sub shop-own">' + (r.maxKm ? 'Delivers up to ' + r.maxKm + ' km. ' : '') + 'The nursery sets this and delivers your order itself.</span></span></li>' :
+                '<li class="is-warn">' + Icon('truck', 18) + '<span><b>Doesn\'t deliver to ' + loc().area + '.</b> It delivers within ' + r.maxKm + ' km only.</span></li>') +
             '</ul>' +
             D.promos(n.id).map(function (p) {
-              return '<p class="shop-offer">' + Icon('rupee', 18) + '<span><b>Offer from ' + n.name + '</b>' + promoText(p) + (p.items ? ' · on selected plants' : '') + '</span></p>';
+              return '<p class="shop-offer">' + Icon('rupee', 18) + '<span><b>Offer from ' + n.name + '</b>' + promoText(p) + (p.items ? ' · on selected items' : '') + '</span></p>';
             }).join('') +
-            '<div class="shop-contact">' + contactBtns('call', n.name, 'Call') + contactBtns('whatsapp', n.name, 'WhatsApp') + '</div>' +
           '</div>' +
-          '<div class="filters tiers" role="radiogroup" aria-label="Range">' +
-            [['all', 'All']].concat(D.tiers.map(function (t) { return [t.id, t.name]; })).map(function (t) {
-              return '<button class="fchip" type="button" role="radio" data-tier="' + t[0] + '" aria-checked="' + (tier === t[0]) + '">' + t[1] + '</button>';
-            }).join('') + '</div>' +
-          '<p class="tier-note label" id="tierNote"></p>' +
+          '<div class="cats" role="radiogroup" aria-label="What to show" id="cats"></div>' +
+          '<div class="shopf" id="shopF"></div>' +
           '<ul class="menu" id="menu"></ul>' +
-          '<button class="other-n" type="button" data-go="home">' + Icon('store', 20) + '<span><span class="row-title">Add plants from another nursery</span><span class="row-sub">They go into the same cart.</span></span>' + Icon('chevron', 18) + '</button>' +
+          '<button class="other-n" type="button" data-go="home">' + Icon('store', 20) + '<span><span class="row-title">Add from another nursery</span><span class="row-sub">It goes into the same cart.</span></span>' + Icon('chevron', 18) + '</button>' +
         '</div>' +
         '<div class="cartbar-slot" id="cartbarSlot"></div>' +
         '</section>';
       var root = host.querySelector('.scr');
-      var NOTES = { all: '', essential: 'Essentials: under ₹400.', signature: 'Signature: ₹400 to ₹999.', statement: 'Statement: ₹1,000 and up.' };
+      /* Category icons drawn here: the shared set has no pot or soil. */
+      var CAT_SVG = {
+        all: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+        plant: '<path d="M12 20v-7M12 13c0-4 3-7 7-7 0 4-3 7-7 7zM12 15c0-3-2.5-5.5-6-5.5 0 3 2.5 5.5 6 5.5z"/>',
+        planter: '<path d="M4.5 9h15l-2 11h-11zM3.5 6h17v3h-17z"/>',
+        soil: '<path d="M7 4h10l2 4v12H5V8zM5 8h14M9 13h.01M13 15h.01M15 12h.01M11 17h.01"/>'
+      };
+      function catIcon(id) { return '<svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + CAT_SVG[id] + '</svg>'; }
       function paintMenu() {
-        var t = S.tier || 'all', tt = D.tiers.filter(function (x) { return x.id === t; })[0];
-        var items = n.items.filter(function (it) { return !tt || tt.test(it.price); });
-        root.querySelector('#tierNote').textContent = NOTES[t];
+        var cat = S.shopCat || 'all', f = shopFilters();
+        root.querySelector('#cats').innerHTML = D.categories.map(function (c) {
+          var cnt = n.items.filter(function (it) { return c.id === 'all' || it.kind === c.id; }).length;
+          if (!cnt && c.id !== 'all') return '';
+          return '<button class="cat" type="button" role="radio" data-cat="' + c.id + '" aria-checked="' + (cat === c.id) + '"><span class="cat-ic">' + catIcon(c.id) + '</span><span class="cat-l">' + c.name + '</span><span class="cat-n num">' + cnt + '</span></button>';
+        }).join('');
+        var act = activeF(f);
+        root.querySelector('#shopF').innerHTML = '<button class="fchip fchip--icon" type="button" id="openF" aria-haspopup="dialog">' + Icon('sliders', 16) + 'Sort and filter' + (act.length ? ' <span class="num">(' + act.length + ')</span>' : '') + '</button>' +
+          act.map(function (g) { return '<button class="fchip" type="button" aria-pressed="true" data-unf="' + g.key + '">' + optLabel(g.key, f[g.key]) + Icon('close', 14) + '</button>'; }).join('');
+        var items = n.items.filter(function (it) { return (cat === 'all' || it.kind === cat) && passShopF(it, f); });
+        if (f.sort === 'low') items.sort(function (a, b) { return a.price - b.price; });
+        else if (f.sort === 'high') items.sort(function (a, b) { return b.price - a.price; });
+        else items.sort(function (a, b) { return (a.soldOut ? 1 : 0) - (b.soldOut ? 1 : 0); });
         root.querySelector('#menu').innerHTML = items.length ? items.map(itemRow).join('') :
-          '<li class="empty"><p class="row-title">Nothing in this range here.</p><p class="row-sub">Try another range or another nursery.</p></li>';
+          '<li class="empty"><p class="row-title">Nothing matches here.</p><p class="row-sub">Change a filter, or try another nursery.</p></li>';
+        Core.hydrateIcons(root);
       }
       paintMenu(); paintBar(root);
       bindCart(root, function () { paintBar(root); });
-      bindContact(root);
       root.addEventListener('click', function (e) {
-        var ph = e.target.closest('[data-photo]');
-        if (ph) photoSheet(D.itemById(ph.getAttribute('data-photo')));
-      });
-      Core.$$('[data-tier]', root).forEach(function (b) {
-        b.addEventListener('click', function () {
-          S.tier = b.getAttribute('data-tier'); Core.save();
-          Core.$$('[data-tier]', root).forEach(function (o) { o.setAttribute('aria-checked', o === b); });
-          paintMenu();
-        });
+        var c = e.target.closest('[data-cat]');
+        if (c) { S.shopCat = c.getAttribute('data-cat'); Core.save(); paintMenu(); var nb = root.querySelector('[data-cat="' + S.shopCat + '"]'); if (nb) nb.focus(); return; }
+        if (e.target.closest('#openF')) { filterSheet(paintMenu); return; }
+        var u = e.target.closest('[data-unf]');
+        if (u) { var f = Object.assign({}, shopFilters()); delete f[u.getAttribute('data-unf')]; S.shopF = f; Core.save(); paintMenu(); return; }
+        var it = e.target.closest('[data-item]');
+        if (it) { e.preventDefault(); openItem(it.getAttribute('data-item')); }
       });
     }
   });
@@ -484,7 +592,7 @@
   function cartGroup(g) {
     var n = g.n;
     return '<section class="cgroup" aria-label="From ' + n.name + '">' +
-      '<header class="cgroup-head"><img class="thumb ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + ', demo photo" loading="lazy">' +
+      '<header class="cgroup-head"><img class="thumb ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + '" loading="lazy">' +
         '<div class="row-main"><h2 class="row-title">' + n.name + '</h2><p class="row-sub tab">' + n.km + ' km · ' + n.eta + ' · ' + ruleText(n) + '</p></div></header>' +
       '<ul class="clines">' + g.lines.map(function (l) {
         var p = plantOf(l.item);
@@ -547,7 +655,8 @@
   });
 
   /* ---------------- Screen: checkout ---------------- */
-  var PAY = [['upi', 'UPI', 'Google Pay, PhonePe, Paytm or any UPI app'], ['card', 'Debit or credit card', 'Visa, Mastercard, RuPay'], ['cod', 'Cash on delivery', 'Pay each nursery when its plants arrive']];
+  var PAY = [['upi', 'UPI', 'Google Pay, PhonePe, Paytm or any UPI app'], ['card', 'Debit or credit card', 'Visa, Mastercard, RuPay'], ['cod', 'Cash on delivery', 'Pay in cash when your order arrives']];
+  var UPI_APPS = [['gpay', 'Google Pay'], ['phonepe', 'PhonePe'], ['paytm', 'Paytm'], ['bhim', 'BHIM'], ['other', 'Another UPI app']];
   var payTimers = [];
   function clearPay() { payTimers.forEach(clearTimeout); payTimers = []; }
   /* Next order number: above anything already in the shared store, so it never collides with the nursery's history. */
@@ -557,12 +666,33 @@
     return 'HY-' + (max + 1);
   }
   function recId(o, p) { return o.id + '-' + p.ref; }
+  /* Buyer details collected at checkout. Phone is required; email and address are optional in this prototype. */
+  function contactOf() { return Object.assign({ name: '', phone: '', email: '', address: '' }, S.contact || {}); }
+  function cleanPhone(v) { var d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2); return d; }
+  function contactErrors(c) {
+    var e = {};
+    if (!String(c.name).trim()) e.name = 'Enter your name.';
+    if (!/^[6-9]\d{9}$/.test(cleanPhone(c.phone))) e.phone = 'Enter a 10-digit mobile number.';
+    if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) e.email = 'Check the email address.';
+    return e;
+  }
+  function maskPhone(p) { p = cleanPhone(p); return p ? '+91 ' + p.slice(0, 2) + '••• ••' + p.slice(-3) : ''; }
+  /* If a Google Sheet web app is set (D.sheetUrl), post the order there. Off by default; never blocks the order. */
+  function sendToSheet(o) {
+    if (!D.sheetUrl || !window.fetch) return;
+    try {
+      fetch(D.sheetUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ order: o.id, placedAt: o.placedAt, name: o.buyer.name, phone: o.buyer.phone, email: o.buyer.email, address: o.buyer.address,
+          area: loc().area, method: o.method, total: o.pay, nurseries: o.parts.map(function (p) { return D.nurseryById(p.n).name; }).join(', ') }) }).catch(function () {});
+    } catch (e) { /* the order still goes through */ }
+  }
   /* An order is saved in this browser tab (S.lastOrder) and sent to the shared store, where the nursery app reads it. */
   function placeOrder(t) {
-    var method = S.pay || 'upi', now = new Date().toISOString(), area = loc().area;
+    var method = S.pay || 'upi', now = new Date().toISOString(), area = loc().area, c = contactOf();
+    var buyer = { name: String(c.name).trim(), phone: cleanPhone(c.phone), email: String(c.email || '').trim(), address: String(c.address || '').trim() };
     S.lastOrder = {
       id: nextOrderId(), placedAt: now,
-      pay: t.pay, method: method,
+      pay: t.pay, method: method, buyer: buyer,
       parts: t.g.map(function (g, i) {
         return { n: g.n.id, count: g.count, sub: g.sub, fee: g.del.fee, discount: g.discount, ref: String.fromCharCode(65 + i), step: 0, status: 'new', report: null,
           lines: g.lines.map(function (l) { return { id: l.item.id, qty: l.qty, price: l.item.price }; }) };
@@ -571,22 +701,30 @@
     S.cart = {}; Core.save();
     if (window.Bus) S.lastOrder.parts.forEach(function (p) {
       Bus.addOrder({ id: recId(S.lastOrder, p), orderId: S.lastOrder.id, ref: p.ref, n: p.n, source: 'app', lines: p.lines.map(function (l) { return { id: l.id, qty: l.qty, price: l.price }; }),
-        count: p.count, sub: p.sub, fee: p.fee, discount: p.discount, pay: method === 'cod' ? 'cod' : 'upi', area: area, placedAt: now, status: 'new', step: 0, report: null });
+        count: p.count, sub: p.sub, fee: p.fee, discount: p.discount, pay: method === 'cod' ? 'cod' : 'upi', area: area, placedAt: now, status: 'new', step: 0, report: null,
+        buyer: { name: buyer.name, phone: maskPhone(buyer.phone), address: buyer.address } });
     });
+    sendToSheet(S.lastOrder);
   }
   function openPay(t) {
     clearPay();
+    var card = (S.pay || 'upi') === 'card';
     var sheet = Core.openSheet({
       title: 'Pay ' + rupee(t.pay),
-      html: '<div id="payStep"><p class="t-body-l">One payment. Hariyali passes each nursery its share.</p>' +
-        '<div class="field pay-field"><label class="field-label" for="upiId">UPI ID</label><input class="input" id="upiId" type="text" value="you@demo" autocomplete="off" inputmode="email"></div>' +
-        '<p class="label pay-note"><span data-icon="info"></span>Demo payment. No money moves.</p>' +
-        '<button class="btn btn--block" type="button" id="payBtn">Pay ' + rupee(t.pay) + '</button></div>',
-      focus: '#payBtn', onClose: clearPay
+      html: '<div id="payStep">' + (card ?
+        '<p class="t-body-l">You enter your card details on your bank\'s secure page.</p><button class="btn btn--block" type="button" data-upi="card">Pay ' + rupee(t.pay) + ' by card</button>' :
+        '<p class="section-title pay-h" id="upiL">Pay with a UPI app</p><ul class="upi-list" aria-labelledby="upiL">' + UPI_APPS.map(function (a) {
+          return '<li><button class="upi-row" type="button" data-upi="' + a[0] + '"><span class="upi-mark" aria-hidden="true">' + a[1].charAt(0) + '</span><span class="row-title">' + a[1] + '</span>' + Icon('chevron', 18) + '</button></li>';
+        }).join('') + '</ul>') +
+        '<p class="label pay-wait" id="payWait" role="status" aria-live="polite"></p></div>',
+      focus: '[data-upi]', onClose: clearPay
     });
-    sheet.el.querySelector('#payBtn').addEventListener('click', function () {
-      var b = sheet.el.querySelector('#payBtn'); b.disabled = true; b.textContent = 'Processing';
-      payTimers.push(setTimeout(function () { placeOrder(t); clearPay(); Core.closeSheet(true); Router.go('placed'); }, Core.reduced() ? 200 : 900));
+    sheet.el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-upi]'); if (!b || b.disabled) return;
+      Core.$$('[data-upi]', sheet.el).forEach(function (x) { x.disabled = true; });
+      var app = UPI_APPS.filter(function (a) { return a[0] === b.getAttribute('data-upi'); })[0];
+      sheet.el.querySelector('#payWait').textContent = card ? 'Opening your bank\'s page' : 'Opening ' + (app ? app[1] : 'your UPI app');
+      payTimers.push(setTimeout(function () { placeOrder(t); clearPay(); Core.closeSheet(true); Router.go('placed'); }, Core.reduced() ? 200 : 1100));
     });
   }
 
@@ -595,18 +733,31 @@
     render: function (host) {
       var t = totals(), L = loc();
       if (!t.count) { host.innerHTML = '<section class="scr">' + Core.topbar({ back: 'home', title: 'Checkout' }) + '<div class="scr-body"><div class="empty empty--cart">' + Icon('bag', 40) + '<h1 class="t-title">Nothing to check out.</h1></div></div><div class="scr-foot"><button class="btn btn--block" type="button" data-go="home">See nurseries near you</button></div></section>'; return; }
-      var method = S.pay || 'upi';
+      var method = S.pay || 'upi', c = contactOf();
+      function field(id, key, label, type, extra, val, opt) {
+        return '<div class="field co-field"><label class="field-label" for="' + id + '">' + label + (opt ? ' <span class="co-opt">(optional)</span>' : '') + '</label>' +
+          '<input class="input" id="' + id + '" data-c="' + key + '" type="' + type + '" value="' + String(val || '').replace(/"/g, '&quot;') + '" ' + extra + ' aria-describedby="' + id + 'E">' +
+          '<p class="co-err" id="' + id + 'E" hidden></p></div>';
+      }
       host.innerHTML =
         '<section class="scr scr--checkout">' + Core.topbar({ back: 'cart', title: 'Checkout' }) +
         '<div class="scr-body">' +
-          '<h1 class="t-display-l scr-title">Check and pay.</h1>' +
+          '<h1 class="t-display-l scr-title">Review your order.</h1>' +
           '<div class="two-col"><div class="two-main">' +
+          '<div class="section"><h2 class="section-title">Your details</h2>' +
+            '<p class="row-sub co-why">The nursery uses your number to deliver. Order updates come on WhatsApp.</p>' +
+            '<div class="co-grid">' +
+            field('coName', 'name', 'Name', 'text', 'autocomplete="name" maxlength="60"', c.name) +
+            field('coPhone', 'phone', 'Mobile number', 'tel', 'autocomplete="tel-national" inputmode="numeric" maxlength="14" placeholder="10 digits"', c.phone) +
+            field('coEmail', 'email', 'Email', 'email', 'autocomplete="email" maxlength="80"', c.email, true) +
+            field('coAddr', 'address', 'House, street, landmark', 'text', 'autocomplete="street-address" maxlength="120"', c.address, true) +
+            '</div></div>' +
           '<div class="section"><h2 class="section-title">Delivering to</h2><div class="addr-row">' + Icon('home', 20) + '<div class="row-main"><p class="row-title">' + L.area + '</p><p class="row-sub">' + L.line + '</p></div>' +
-            '<button class="link-btn" type="button" id="coAddr">Change</button></div></div>' +
+            '<button class="link-btn" type="button" id="coAddrChange">Change</button></div></div>' +
           '<div class="section"><h2 class="section-title">' + (t.nurseries > 1 ? t.nurseries + ' deliveries' : '1 delivery') + '</h2>' +
             '<ol class="dlist">' + t.g.map(function (g, i) {
               return '<li><span class="dlist-n num">' + (i + 1) + '</span><div class="row-main"><p class="row-title">' + g.n.name + '</p>' +
-                '<p class="row-sub tab">' + g.count + (g.count === 1 ? ' plant' : ' plants') + ' · ' + rupee(g.sub) + ' · delivery ' + (g.del.fee ? rupee(g.del.fee) : 'free') + (g.offer ? ' · offer −' + rupee(g.offer.d) : '') + '</p>' +
+                '<p class="row-sub tab">' + g.count + (g.count === 1 ? ' item' : ' items') + ' · ' + rupee(g.sub) + ' · delivery ' + (g.del.fee ? rupee(g.del.fee) : 'free') + (g.offer ? ' · offer −' + rupee(g.offer.d) : '') + '</p>' +
                 '<p class="row-sub tab">Arrives in about ' + g.n.eta + ', by the nursery\'s own delivery</p></div></li>';
             }).join('') + '</ol></div>' +
           '<div class="section"><h2 class="section-title" id="payLabel">Pay with</h2>' +
@@ -614,12 +765,29 @@
               return '<button class="opt-row pay-opt" type="button" role="radio" aria-checked="' + (method === p[0]) + '" data-pay="' + p[0] + '"><span class="cmp-radio" aria-hidden="true"></span>' +
                 '<span class="row-main"><span class="row-title">' + p[1] + '</span><span class="row-sub">' + p[2] + '</span></span></button>';
             }).join('') + '</div></div></div>' +
-          '<div class="two-side"><div class="section"><h2 class="section-title">Bill details</h2>' + billRows(t) +
-            '<p class="label bill-note">' + Icon('info', 16) + 'Arrival promise (proposed): report a damaged plant within 48 hours of delivery for a replacement or refund.</p></div></div></div>' +
+          '<div class="two-side"><div class="section"><h2 class="section-title">Bill details</h2>' + billRows(t) + '</div></div></div>' +
         '</div>' +
         '<div class="scr-foot"><button class="btn btn--block btn--split" type="button" id="coPay"><span class="num">' + rupee(t.pay) + '</span><span id="coPayLabel">' + (method === 'cod' ? 'Place order' : 'Pay and place order') + Icon('arrow-right', 20) + '</span></button></div>' +
         '</section>';
       var root = host.querySelector('.scr');
+      var shown = false;
+      function showErrors(focus) {
+        var e = contactErrors(contactOf()), first = null;
+        Core.$$('[data-c]', root).forEach(function (inp) {
+          var k = inp.getAttribute('data-c'), m = root.querySelector('#' + inp.id + 'E');
+          m.hidden = !e[k]; m.textContent = e[k] || '';
+          if (e[k]) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
+          if (e[k] && !first) first = inp;
+        });
+        if (focus && first) first.focus();
+        return !first;
+      }
+      Core.$$('[data-c]', root).forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          var c2 = contactOf(); c2[inp.getAttribute('data-c')] = inp.value; S.contact = c2; Core.save();
+          if (shown) showErrors(false);
+        });
+      });
       Core.$$('[data-pay]', root).forEach(function (b) {
         b.addEventListener('click', function () {
           S.pay = b.getAttribute('data-pay'); Core.save();
@@ -627,8 +795,10 @@
           root.querySelector('#coPayLabel').innerHTML = (S.pay === 'cod' ? 'Place order' : 'Pay and place order') + Icon('arrow-right', 20);
         });
       });
-      root.querySelector('#coAddr').addEventListener('click', function () { locationSheet(); });
+      root.querySelector('#coAddrChange').addEventListener('click', function () { locationSheet(); });
       root.querySelector('#coPay').addEventListener('click', function () {
+        shown = true;
+        if (!showErrors(true)) { Core.toast('Add your name and mobile number to place the order.'); return; }
         if ((S.pay || 'upi') === 'cod') { placeOrder(t); Router.go('placed'); }
         else openPay(t);
       });
@@ -642,9 +812,9 @@
   var ISSUES = ['Arrived damaged', 'Looks unhealthy', 'Wrong plant or size', 'Missing', 'Pot broken'];
   var WANTS = ['Replacement', 'Refund'];
   var REPLIES = {
-    replace: 'The nursery is sending a replacement. Demo: who pays for it is still being decided (proposed policy).',
-    refund: 'The nursery has started a refund (demo).',
-    call: 'The nursery will call you about this (demo).'
+    replace: 'The nursery is sending a replacement.',
+    refund: 'The nursery has started a refund.',
+    call: 'The nursery will call you about this.'
   };
   function stepOf(p) { return Math.min(3, p.step || 0); }
   /* Orders saved before nursery accept existed have no status: treat them as accepted. */
@@ -658,12 +828,12 @@
     var before = JSON.stringify(o.parts);
     o.parts.forEach(function (p) {
       var r = Bus.order(recId(o, p)); if (!r) return;
-      p.status = r.status || 'new'; p.step = r.step || 0; p.report = r.report || null;
+      p.status = r.status || 'new'; p.step = r.step || 0; p.report = r.report || null; p.packPhoto = r.packPhoto || null;
       p.reason = r.reason || r.rejectReason || r.note || p.reason || '';
     });
     if (JSON.stringify(o.parts) !== before) Core.save();
   }
-  function snapshot(o) { return o.parts.map(function (p) { return statusOf(p) + '|' + stepOf(p) + '|' + (p.report && p.report.reply || ''); }); }
+  function snapshot(o) { return o.parts.map(function (p) { return statusOf(p) + '|' + stepOf(p) + '|' + (p.report && p.report.reply || '') + '|' + (p.packPhoto ? 1 : 0); }); }
   function stateText(p) {
     var n = D.nurseryById(p.n);
     if (statusOf(p) === 'new') return 'waiting for ' + n.name + ' to accept';
@@ -682,9 +852,15 @@
     if (!r) return stepOf(p) === 3 ? '<p class="label opart-hint">' + Icon('info', 16) + 'Delivered. If a plant arrived with a problem, tell the nursery.</p>' : '';
     return '<div class="opart-rep" tabindex="-1"><p class="row-title">Problem reported · request ' + r.id + (r.reply ? ' · the nursery has replied' : ' · the nursery replies within 48 hours') + '</p>' +
       '<p class="row-sub">' + r.want + ' · ' + r.issue + ' · ' + r.items.join(', ') + '</p>' +
-      (r.reply ? '<p class="row-sub opart-reply"><b>' + (REPLIES[r.reply] || 'The nursery has replied (demo).') + '</b></p>' : '') +
-      '<p class="row-sub">Arrival promise (proposed). Demo only: the team has not decided who pays.</p>' +
-      (r.photo ? '<img class="thumb thumb--lg opart-rep-ph" src="' + r.photoSrc + '" alt="Stand-in photo attached to the report">' : '') + '</div>';
+      (r.reply ? '<p class="row-sub opart-reply"><b>' + (REPLIES[r.reply] || 'The nursery has replied.') + '</b></p>' : '') +
+      (r.photo ? '<img class="thumb thumb--lg opart-rep-ph" src="' + r.photoSrc + '" alt="Photo attached to the report">' : '') + '</div>';
+  }
+  /* The photo the nursery took of the packed order, before it ships. true (older orders) means a catalogue stand-in. */
+  function packPhotoHtml(p) {
+    if (!p.packPhoto || statusOf(p) !== 'accepted') return '';
+    var n = D.nurseryById(p.n), first = partLines(p)[0];
+    var src = typeof p.packPhoto === 'string' ? p.packPhoto : (first ? D.photoOf(first) : n.photo);
+    return '<figure class="opart-pack"><img src="' + src + '" alt="Your order, photographed by ' + n.name + ' before it left"><figcaption><span class="row-title">Photo from ' + n.name + '</span><span class="row-sub">Your order, packed, before it left the nursery.</span></figcaption></figure>';
   }
   function partHtml(o, p, i) {
     var n = D.nurseryById(p.n), s = stepOf(p), st = statusOf(p);
@@ -694,12 +870,12 @@
         '<p class="row-sub">It shows up here the moment the nursery replies. Nothing is packed until then.</p>';
     } else if (st === 'rejected') {
       status = '<div class="opart-rej"><p class="row-title">' + n.name + ' couldn\'t take this order' + (p.reason ? ': ' + p.reason : '') + '.</p>' +
-        '<p class="row-sub">' + (o.method === 'cod' ? 'You have not paid anything for this part.' : 'Your ' + rupee(partTotal(p)) + ' refund has started (demo).') + '</p></div>';
+        '<p class="row-sub">' + (o.method === 'cod' ? 'You have not paid anything for this part.' : 'Your ' + rupee(partTotal(p)) + ' refund has started.') + '</p></div>';
     } else {
-      status = trackerHtml(p) + '<p class="label label--leaf opart-now"><span class="dot"></span>' + STEPS[s] + (s < 3 ? ' · arrives in about ' + n.eta : '') + '</p>' + reportHtml(p);
+      status = trackerHtml(p) + '<p class="label label--leaf opart-now"><span class="dot"></span>' + STEPS[s] + (s < 3 ? ' · arrives in about ' + n.eta : '') + '</p>' + packPhotoHtml(p) + reportHtml(p);
     }
     return '<li class="opart' + (st === 'rejected' ? ' is-rejected' : '') + '" data-part="' + i + '" data-status="' + st + '">' +
-      '<div class="opart-head"><img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + ', demo photo" loading="lazy">' +
+      '<div class="opart-head"><img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + '" loading="lazy">' +
         '<div class="row-main"><p class="row-title">' + n.name + '</p>' +
         '<p class="row-sub tab">Order ' + o.id + '-' + p.ref + ' · ' + p.count + (p.count === 1 ? ' plant' : ' plants') + ' · ' + rupee(partTotal(p)) + '</p></div></div>' +
       status +
@@ -719,15 +895,15 @@
     }
     var sheet = Core.openSheet({
       title: 'Report a problem',
-      html: '<p class="label rp-promise">' + Icon('info', 16) + 'Arrival promise (proposed): report a damaged plant within 48 hours of delivery. The team is still deciding who pays for a replacement or refund.</p>' +
-        '<h3 class="rp-h" id="rpPlants">Which plants? <span class="rp-from">From ' + n.name + '</span></h3>' +
+      html: '<h3 class="rp-h" id="rpPlants">Which plants? <span class="rp-from">From ' + n.name + '</span></h3>' +
         '<div class="rp-list" role="group" aria-labelledby="rpPlants">' + lines.map(function (it) {
           return '<label class="rp-pick"><input type="checkbox" value="' + it.id + '"' + (lines.length === 1 ? ' checked' : '') + '><span class="row-main"><span class="row-title">' + plantOf(it).name + '</span><span class="row-sub">' + it.size + ' · ' + it.pot + '</span></span></label>';
         }).join('') + '</div>' +
         '<h3 class="rp-h" id="rpIssue">What went wrong?</h3>' + chips('rpIssue', ISSUES, 'issue') +
         '<h3 class="rp-h">Photo</h3>' +
         '<button class="btn btn--ghost btn--small" type="button" id="rpPhoto">' + Icon('camera', 18) + '<span>Add a photo</span></button>' +
-        '<div class="rp-ph" id="rpPh" hidden><img class="thumb thumb--lg" id="rpPhImg" src="" alt="Stand-in photo attached to your report"><span class="row-sub">Stand-in photo for the demo. No camera is used.</span></div>' +
+        '<input class="sr-only" id="rpFile" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">' +
+        '<div class="rp-ph" id="rpPh" hidden><img class="thumb thumb--lg" id="rpPhImg" src="" alt="Photo attached to your report"><span class="row-sub">Attached.</span></div>' +
         '<h3 class="rp-h" id="rpWant">What do you want?</h3>' + chips('rpWant', WANTS, 'want') +
         '<button class="btn btn--block rp-go" type="button" id="rpGo" disabled>Send report</button>' +
         '<p class="label rp-hint" id="rpHint" aria-live="polite">Choose a plant, what went wrong and what you want.</p>',
@@ -740,7 +916,17 @@
       el.querySelector('#rpGo').disabled = !ok;
       el.querySelector('#rpHint').hidden = !!ok;
     }
-    el.addEventListener('change', check);
+    el.addEventListener('change', function (e) {
+      if (e.target.id === 'rpFile') {
+        Core.readPhoto(e.target.files && e.target.files[0], 480).then(function (src) {
+          if (!src) return;
+          st.photo = true; el.querySelector('#rpPhImg').src = src;
+          el.querySelector('#rpPh').hidden = false; el.querySelector('#rpPhoto span').textContent = 'Remove photo';
+        });
+        return;
+      }
+      check();
+    });
     el.addEventListener('click', function (e) {
       var c = e.target.closest('[data-issue],[data-want]');
       if (c) {
@@ -750,11 +936,8 @@
         check(); return;
       }
       if (e.target.closest('#rpPhoto')) {
-        st.photo = !st.photo;
-        var first = D.itemById(picks()[0] || (lines[0] && lines[0].id));
-        el.querySelector('#rpPhImg').src = first ? plantOf(first).photo : n.photo;
-        el.querySelector('#rpPh').hidden = !st.photo;
-        el.querySelector('#rpPhoto span').textContent = st.photo ? 'Remove photo' : 'Add a photo';
+        if (st.photo) { st.photo = false; el.querySelector('#rpPh').hidden = true; el.querySelector('#rpPhoto span').textContent = 'Add a photo'; return; }
+        el.querySelector('#rpFile').click();
         return;
       }
       if (e.target.closest('#rpGo') && !el.querySelector('#rpGo').disabled) {
@@ -781,14 +964,13 @@
           '<div class="placed-mark" aria-hidden="true">' + Icon('check', 34) + '</div>' +
           '<h1 class="t-display-l scr-title placed-h">Order placed.</h1>' +
           '<p class="t-body-l muted">' + (many ? o.parts.length + ' nurseries each pack and deliver their own part.' : 'The nursery packs and delivers your plants itself.') +
-            ' ' + (o.method === 'cod' ? 'Pay each nursery in cash when its plants arrive.' : 'Paid ' + rupee(o.pay) + ' (demo).') + '</p>' +
-          '<p class="label label--leaf placed-wa">' + Icon('chat', 16) + 'You also get these updates on WhatsApp.</p>' +
-          '<div class="demo-bar"><button class="btn btn--small btn--ghost" type="button" id="nextUpd">Show next update (demo)</button>' +
-            '<span class="label">Demo: plays the nursery\'s part. Or open the nursery app beside this one and accept it there.</span></div>' +
+            ' ' + (o.method === 'cod' ? 'Pay in cash when your order arrives.' : 'Paid ' + rupee(o.pay) + '.') + '</p>' +
+          '<p class="label label--leaf placed-wa">' + Icon('chat', 16) + (o.buyer && o.buyer.phone ? 'Updates also go to ' + maskPhone(o.buyer.phone) + ' on WhatsApp.' : 'You also get these updates on WhatsApp.') + '</p>' +
           '<p class="sr-only" id="ordLive" role="status" aria-live="polite"></p>' +
           '<ol class="placed-list" id="oList"></ol>' +
           '<div class="help-row"><span class="row-main"><span class="row-title">Need help with the whole order?</span><span class="row-sub">A person at Hariyali, on WhatsApp.</span></span>' +
             contactBtns('whatsapp', 'Hariyali help', 'Hariyali help') + '</div>' +
+          '<div class="demo-bar"><button class="link-btn" type="button" id="nextUpd">Play the nursery\'s next step</button></div>' +
         '</div>' +
         '<div class="scr-foot"><button class="btn btn--block" type="button" data-go="home">Back to nurseries</button></div>' +
         '</section>';
@@ -801,8 +983,8 @@
         Core.hydrateIcons(list);
         var open = o.parts.filter(function (p) { return statusOf(p) !== 'rejected' && !(statusOf(p) === 'accepted' && stepOf(p) === 3); }).length;
         next.disabled = !open;
-        next.textContent = open ? (o.parts.some(function (p) { return statusOf(p) === 'new'; }) ? 'Nursery accepts (demo)' : 'Show next update (demo)') :
-          (o.parts.every(function (p) { return statusOf(p) === 'rejected'; }) ? 'No more updates (demo)' : 'All parts delivered (demo)');
+        next.hidden = !open;
+        next.textContent = o.parts.some(function (p) { return statusOf(p) === 'new'; }) ? 'Play the nursery accepting' : 'Play the nursery\'s next step';
       }
       /* Say out loud what changed, and toast it when the nursery did it in the other tab. */
       function announce(remote) {
@@ -812,7 +994,8 @@
           o.parts.forEach(function (p, i) {
             if (now[i] === seen[i]) return;
             var n = D.nurseryById(p.n);
-            msgs.push(n.name + ': ' + (p.report && p.report.reply && seen[i].split('|')[2] !== p.report.reply ? 'replied to your problem report' : stateText(p)));
+            var was = seen[i].split('|');
+            msgs.push(n.name + ': ' + (p.report && p.report.reply && was[2] !== p.report.reply ? 'replied to your problem report' : (p.packPhoto && was[3] !== '1' && stepOf(p) === 1 ? 'packed your order and sent a photo' : stateText(p))));
           });
           if (msgs.length) { live.textContent = msgs.join('. '); if (remote) Core.toast(msgs[0]); }
         }
@@ -831,7 +1014,7 @@
           var st = statusOf(p), patch;
           if (st === 'rejected') return;
           if (st === 'new') patch = { status: 'accepted', step: 0 };
-          else patch = { step: Math.min(3, stepOf(p) + (i % 2 === 0 ? 2 : 1)) };
+          else { var to = Math.min(3, stepOf(p) + 1); patch = { step: to }; if (to === 1 && !p.packPhoto) patch.packPhoto = true; }
           Object.assign(p, patch);
           if (window.Bus) Bus.updateOrder(recId(o, p), patch);
         });
@@ -853,14 +1036,14 @@
   /* ---------------- Live link to the nursery app ----------------
      The nursery app changes prices, sold-out switches, delivery rules, offers and photo dates in the shared store.
      Apply them to the nurseries here and redraw the screen, unless a dialog is open (then once it closes). */
-  var REDRAW = { home: 1, shop: 1, cart: 1, checkout: 1, results: 1 };
+  var REDRAW = { home: 1, shop: 1, cart: 1, checkout: 1, results: 1, product: 1 };
   var shopSig = '', redrawWait = null;
   function sigNow() { try { return JSON.stringify(Bus.read().shops); } catch (e) { return ''; } }
   function pruneCart() {
     var gone = [], keep = {};
     Object.keys(S.cart || {}).forEach(function (id) {
       var it = D.itemById(id);
-      if (it && !it.soldOut && !D.nurseryById(it.nursery).closed) keep[id] = S.cart[id]; else if (it) gone.push(plantOf(it).name + ' at ' + D.nurseryById(it.nursery).name);
+      if (it && !it.soldOut && !D.nurseryById(it.nursery).closed) keep[id] = Math.min(S.cart[id], D.stockOf(it)); else if (it) gone.push(plantOf(it).name + ' at ' + D.nurseryById(it.nursery).name);
     });
     if (gone.length) { S.cart = keep; Core.save(); Core.toast('No longer available (sold out or shop closed), taken out of your cart: ' + gone.join(', ') + '.'); }
   }
@@ -891,5 +1074,6 @@
     });
   }
 
-  window.Market = { qty: qty, addCtl: addCtl, delivers: delivers, nurseryOff: nurseryOff, bindCart: bindCart, cartBar: cartBar, paintBar: paintBar, ruleText: ruleText, ratingPill: ratingPill, totals: totals };
+  window.Market = { qty: qty, addCtl: addCtl, delivers: delivers, nurseryOff: nurseryOff, bindCart: bindCart, cartBar: cartBar, paintBar: paintBar, ruleText: ruleText, ratingPill: ratingPill, totals: totals,
+    promoText: promoText, loc: loc, stockNote: stockNote, openItem: openItem };
 })();

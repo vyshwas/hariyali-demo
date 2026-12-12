@@ -30,8 +30,8 @@
     { id: 'statement', name: 'Statement', test: function (p) { return p >= 1000; } }
   ];
 
-  /* Menu rows: [plant, size, pot, price, bestseller, soldOut].
-     rule.maxKm (optional): the nursery does not deliver beyond this distance at all.
+  /* Menu rows: [plant or product id, size, pot or pack, price, bestseller, soldOut]. Planters and soil come after the plants.
+     rule.maxKm: how far the nursery delivers. Beyond it the buyer list leaves the nursery out.
      photoDate: day the nursery last photographed its stock (stand-in dates in the demo).
      Delivery rule kinds:
      threshold: free when the nursery's basket >= min AND distance <= radius, else fee
@@ -39,52 +39,66 @@
   D.nurseriesM = [
     { id: 'n1', photoDate: '9 Dec', name: 'Hasiru Thota Nursery', area: 'HSR Sector 4', km: 0.9, eta: '30–40 min', rating: 4.6, count: '320',
       kinds: 'Indoor plants, planters', photo: 'assets/photos/nursery-street.jpg', crop: 'c-street',
-      rule: { type: 'threshold', min: 1000, radius: 2, fee: 60 }, open: 'Open till 8:00 pm',
+      rule: { type: 'threshold', min: 1000, radius: 2, fee: 60, maxKm: 3 }, open: 'Open till 8:00 pm',
       menu: [
         ['snake', 'Small · 25 cm', 'Nursery pot', 249, true], ['snake', 'Medium · 50 cm', 'Ceramic pot', 699],
         ['zz', 'Medium · 40 cm', 'Nursery pot', 449, true], ['pothos', 'Hanging · 30 cm trail', 'Plastic basket', 199],
-        ['aglaonema', 'Medium · 35 cm', 'Nursery pot', 379], ['peacelily', 'Small · 30 cm', 'Nursery pot', 299, false, true]
+        ['aglaonema', 'Medium · 35 cm', 'Nursery pot', 379], ['peacelily', 'Small · 30 cm', 'Nursery pot', 299, false, true],
+        ['pot-terracotta', '6 inch', 'Clay', 120], ['pot-ceramic', '5 inch', 'Glazed', 450], ['soil-mix', '5 kg bag', 'Bag', 220], ['soil-vermi', '2 kg bag', 'Bag', 150]
       ] },
     { id: 'n2', photoDate: '9 Dec', name: 'Tulasi Vana Plant House', area: 'HSR Sector 1', km: 1.4, eta: '35–45 min', rating: 4.5, count: '210',
       kinds: 'Hanging plants, herbs', photo: 'assets/photos/plant-pothos.jpg', crop: 'c-pothos',
-      rule: { type: 'flat', fee: 40 }, open: 'Open till 7:30 pm',
+      rule: { type: 'flat', fee: 40, maxKm: 3 }, open: 'Open till 7:30 pm',
       menu: [
         ['pothos', 'Hanging · 40 cm trail', 'Coir basket', 249, true], ['pothos', 'Table · 20 cm', 'Ceramic pot', 349],
-        ['peacelily', 'Medium · 45 cm', 'Ceramic pot', 549, true], ['snake', 'Small · 25 cm', 'Nursery pot', 229]
+        ['peacelily', 'Medium · 45 cm', 'Ceramic pot', 549, true], ['snake', 'Small · 25 cm', 'Nursery pot', 229],
+        ['pot-plastic', '6 inch', 'Plastic', 40], ['pot-terracotta', '6 inch', 'Clay', 110], ['soil-mix', '5 kg bag', 'Bag', 199]
       ] },
     { id: 'n3', photoDate: '8 Dec', name: 'Sampige Plant Depot', area: 'Agara', km: 1.8, eta: '40–50 min', rating: 4.4, count: '180',
       kinds: 'Balcony plants, bulk orders', photo: 'assets/photos/extra-nursery-kolkata.jpg', crop: 'c-bench',
-      rule: { type: 'flat', fee: 100 }, open: 'Open till 7:00 pm',
+      rule: { type: 'flat', fee: 100, maxKm: 4 }, open: 'Open till 7:00 pm',
       menu: [
         ['snake', 'Medium · 50 cm', 'Nursery pot', 499, true], ['zz', 'Small · 25 cm', 'Nursery pot', 299, false, true],
         ['aglaonema', 'Large · 60 cm', 'Ceramic pot', 899, true], ['pothos', 'Hanging · 30 cm trail', 'Plastic basket', 179],
-        ['peacelily', 'Medium · 45 cm', 'Nursery pot', 449]
+        ['peacelily', 'Medium · 45 cm', 'Nursery pot', 449],
+        ['pot-terracotta', '6 inch', 'Clay', 99, true], ['pot-plastic', '6 inch', 'Plastic', 35], ['soil-mix', '5 kg bag', 'Bag', 180], ['soil-vermi', '2 kg bag', 'Bag', 130]
       ] },
     { id: 'n4', photoDate: '9 Dec', name: 'Kaveri Garden Centre', area: 'HSR Sector 7', km: 2.6, eta: '50–60 min', rating: 4.7, count: '510',
       kinds: 'Statement plants, ceramic planters', photo: 'assets/photos/nursery-path.jpg', crop: 'c-path',
-      rule: { type: 'threshold', min: 1000, radius: 2, fee: 80 }, open: 'Open till 8:00 pm',
+      rule: { type: 'threshold', min: 1000, radius: 2, fee: 80, maxKm: 6 }, open: 'Open till 8:00 pm',
       menu: [
         ['fiddle', 'Floor · 120 cm', 'Ceramic pot', 1899, true], ['fiddle', 'Medium · 70 cm', 'Nursery pot', 1199, false, true],
         ['zz', 'Large · 70 cm', 'Ceramic pot', 1299, true], ['aglaonema', 'Medium · 35 cm', 'Ceramic pot', 649],
-        ['snake', 'Tall · 80 cm', 'Ceramic pot', 1099]
+        ['snake', 'Tall · 80 cm', 'Ceramic pot', 1099],
+        ['pot-ceramic', '5 inch', 'Glazed', 499, true], ['pot-terracotta', '6 inch', 'Clay', 140], ['soil-mix', '5 kg bag', 'Bag', 260]
       ] },
     { id: 'n5', photoDate: '7 Dec', name: 'Leafline Nursery', area: 'Koramangala 6th Block', km: 3.4, eta: '55–65 min', rating: 4.2, count: '95',
       kinds: 'Office plants, large floor plants', photo: 'assets/photos/plant-fiddle.jpg', crop: 'c-fiddle',
       rule: { type: 'threshold', min: 1500, radius: 5, fee: 120, maxKm: 3 }, open: 'Open till 7:00 pm',
       menu: [
         ['fiddle', 'Floor · 140 cm', 'Ceramic pot', 2199, true], ['zz', 'Medium · 40 cm', 'Ceramic pot', 799],
-        ['peacelily', 'Large · 60 cm', 'Ceramic pot', 899], ['snake', 'Medium · 50 cm', 'Ceramic pot', 749]
+        ['peacelily', 'Large · 60 cm', 'Ceramic pot', 899], ['snake', 'Medium · 50 cm', 'Ceramic pot', 749],
+        ['pot-ceramic', '5 inch', 'Glazed', 549], ['soil-mix', '5 kg bag', 'Bag', 240]
       ] },
     { id: 'n6', photoDate: '8 Dec', name: 'Bellandur Greens', area: 'Bellandur', km: 4.1, eta: '—', rating: 4.3, count: '140',
       kinds: 'Flowering plants, seeds', photo: 'assets/photos/plant-peacelily.jpg', crop: 'c-lily',
-      rule: { type: 'flat', fee: 90 }, closed: 'Opens 8:00 am tomorrow',
-      menu: [['peacelily', 'Small · 30 cm', 'Nursery pot', 279, true], ['pothos', 'Table · 20 cm', 'Nursery pot', 189]] }
+      rule: { type: 'flat', fee: 90, maxKm: 6 }, closed: 'Opens 8:00 am tomorrow',
+      menu: [['peacelily', 'Small · 30 cm', 'Nursery pot', 279, true], ['pothos', 'Table · 20 cm', 'Nursery pot', 189], ['soil-vermi', '2 kg bag', 'Bag', 140], ['pot-plastic', '6 inch', 'Plastic', 45]] }
   ];
+
+  /* What a nursery sells: plants, planters, soil. Plants come first in every menu, so item ids stay stable. */
+  D.categories = [{ id: 'all', name: 'All' }, { id: 'plant', name: 'Plants' }, { id: 'planter', name: 'Planters' }, { id: 'soil', name: 'Soil' }];
+  var UNITS = [14, 8, 11, 20, 6, 9, 16, 5, 12, 18, 7, 10];
+  /* The demo nursery's own counts, shared with the stock planner in the nursery app. */
+  var UNITS_SEED = { 'n1-0': 6, 'n1-1': 14, 'n1-2': 9, 'n1-3': 110, 'n1-4': 24, 'n1-5': 0, 'n1-6': 5, 'n1-7': 12, 'n1-8': 18, 'n1-9': 7 };
 
   /* Build item objects once: id is nursery + index, so the cart key is stable. */
   D.nurseriesM.forEach(function (n) {
     n.items = n.menu.map(function (m, i) {
-      return { id: n.id + '-' + i, nursery: n.id, plant: m[0], size: m[1], pot: m[2], price: m[3], best: !!m[4], soldOut: !!m[5] };
+      var kind = (D.plants[m[0]] && D.plants[m[0]].kind) || 'plant';
+      /* Units in stock: a sold-out row has 0; the rest get a steady demo number. The nursery app edits it. */
+      var id = n.id + '-' + i, units = m[5] ? 0 : (UNITS_SEED[id] != null ? UNITS_SEED[id] : UNITS[(i + n.id.charCodeAt(1)) % UNITS.length]);
+      return { id: id, nursery: n.id, plant: m[0], kind: kind, size: m[1], pot: m[2], price: m[3], best: !!m[4], soldOut: !!m[5], units: units };
     });
   });
   /* The nursery's own list, before any change made in the nursery app (applyShops starts from this). */
@@ -118,19 +132,31 @@
         it.price = num(o.price, b.price);
         if (o.soldOut !== undefined) it.soldOut = !!o.soldOut;
         if (o.best !== undefined) it.best = !!o.best; else if (o.bestseller !== undefined) it.best = !!o.bestseller;
+        if (o.units !== undefined) it.units = num(o.units, b.units);
+        if (o.photo) it.photo = o.photo;
+        if (it.units === 0) it.soldOut = true;
         return it;
       });
       Object.keys(ov).forEach(function (id) {
         var o = ov[id];
-        if (have[id] || !o || !o.added || !D.plants[o.plant] || !D.traits[o.plant]) return;
-        items.push({ id: id, nursery: n.id, plant: o.plant, size: o.size || 'Medium', pot: o.pot || 'Nursery pot', price: num(o.price, 0),
-          best: !!(o.best || o.bestseller), soldOut: !!o.soldOut, added: true });
+        if (have[id] || !o || !o.added || !D.plants[o.plant]) return;
+        items.push({ id: id, nursery: n.id, plant: o.plant, kind: D.plants[o.plant].kind || 'plant', size: o.size || 'Medium', pot: o.pot || 'Nursery pot', price: num(o.price, 0),
+          best: !!(o.best || o.bestseller), soldOut: !!o.soldOut, units: num(o.units, 10), photo: o.photo || null, added: true });
       });
       n.items = items;
     });
   };
   /* A nursery's live offers (empty when the nursery app has none, or is not loaded). */
+  /* Optional: a Google Apps Script web-app URL. When set, each placed order (with the buyer's details) is posted to
+     that Google Sheet. Empty by default, so nothing leaves the browser. See docs/GOOGLE-SHEET.md. */
+  D.sheetUrl = '';
+
   D.promos = function (nid) { try { return window.Bus ? window.Bus.activePromos(nid) : []; } catch (e) { return []; } };
+
+  /* The photo a buyer sees for an item: the nursery's own upload when it has one, else the catalogue photo. */
+  D.photoOf = function (it) { return (it && it.photo) || (it && D.plants[it.plant] ? D.plants[it.plant].photo : ''); };
+  /* Stock a buyer can order: none when sold out. */
+  D.stockOf = function (it) { return it.soldOut ? 0 : (it.units == null ? 99 : it.units); };
 
   D.nurseryById = function (id) { return D.nurseriesM.filter(function (n) { return n.id === id; })[0]; };
   D.itemById = function (id) {

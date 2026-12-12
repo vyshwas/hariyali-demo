@@ -8,8 +8,8 @@
   var H = {};
 
   /* ---------- Sample sales history for the demo nursery (n1), by item id ---------- */
-  H.unitsWeeks4 = { 'n1-0': 38, 'n1-1': 14, 'n1-2': 22, 'n1-3': 29, 'n1-4': 17, 'n1-5': 26 };
-  H.priceThen = { 'n1-0': 249, 'n1-1': 699, 'n1-2': 449, 'n1-3': 199, 'n1-4': 379, 'n1-5': 299 };
+  H.unitsWeeks4 = { 'n1-0': 38, 'n1-1': 14, 'n1-2': 22, 'n1-3': 29, 'n1-4': 17, 'n1-5': 26, 'n1-6': 30, 'n1-7': 6, 'n1-8': 20, 'n1-9': 8 };
+  H.priceThen = { 'n1-0': 249, 'n1-1': 699, 'n1-2': 449, 'n1-3': 199, 'n1-4': 379, 'n1-5': 299, 'n1-6': 120, 'n1-7': 450, 'n1-8': 220, 'n1-9': 150 };
 
   /* Orders by weekday and time of day over 4 weeks. Rows Monday to Sunday; columns Morning, Afternoon, Evening. */
   H.days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -31,7 +31,9 @@
   };
 
   /* ---------- Stock planner: sample stock counts, by item id ---------- */
-  H.stockLeft = { 'n1-0': 6, 'n1-1': 14, 'n1-2': 9, 'n1-3': 110, 'n1-4': 24, 'n1-5': 0 };
+  H.stockLeft = { 'n1-0': 6, 'n1-1': 14, 'n1-2': 9, 'n1-3': 110, 'n1-4': 24, 'n1-5': 0, 'n1-6': 5, 'n1-7': 12, 'n1-8': 18, 'n1-9': 7 };
+  /* Days each item was out of stock in the last 28 days (sample). */
+  H.oosDays28 = { 'n1-0': 2, 'n1-1': 0, 'n1-2': 3, 'n1-3': 0, 'n1-4': 0, 'n1-5': 9, 'n1-6': 4, 'n1-7': 0, 'n1-8': 1, 'n1-9': 0 };
 
   /* ---------- What buyers near you looked for (last 4 weeks, within 3 km, sample counts) ----------
      from: 'finder' = answers in the plant finder; 'search' = words typed in search.

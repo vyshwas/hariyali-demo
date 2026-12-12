@@ -346,7 +346,7 @@ select.input { appearance: auto; }
   .scr > .stabs .stab { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 52px; padding: 0 14px 0 8px; border-radius: var(--r-m); font-size: 1rem; }
   .scr > .stabs .stab:hover { background: color-mix(in srgb, var(--mist) 60%, var(--limestone)); }
   .scr > .stabs .stab-ic { width: 40px; height: 36px; background: none; }
-  .scr > .stabs .stab[aria-current="page"] { background: color-mix(in srgb, var(--leaf) 50%, var(--paper)); }
+  .scr > .stabs .stab[aria-current="page"] { background: color-mix(in srgb, var(--shadenet) 12%, var(--paper)); }
   .scr > .stabs .stab[aria-current="page"] .stab-ic { background: none; }
   .scr > .stabs .stab-badge { right: 2px; }
 
@@ -355,3 +355,31 @@ select.input { appearance: auto; }
   .scr.scr--more { --gutter: max(32px, calc((100cqi - 232px - 720px) / 2)); }
   .scr--more .s-head { padding-left: var(--gutter); }
 }
+
+/* ---------- Audit round (12 Dec): photos, stock units, pack photo, seasonal offers ---------- */
+.s-photos-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.s-photos-acts .btn { grid-column: auto; }
+.srow-units { font-size: var(--fs-caption); color: var(--granite); }
+.srow-units.is-low { color: var(--laterite); font-weight: 700; }
+.s-phlist { display: grid; margin: 12px 0 4px; }
+.s-phrow { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+.s-phrow .row-main { display: grid; gap: 2px; min-width: 0; }
+.s-itemup { margin-top: 10px; }
+.s-packimg { width: 100%; max-height: 260px; object-fit: cover; border-radius: var(--r-m); background: var(--mist); }
+.s-packph { margin: 12px 0; }
+.s-pk-sample { display: block; margin: 10px auto; font-size: .875rem; }
+.s-packli .thumb { flex: none; }
+.s-seasons { display: grid; gap: 10px; margin-top: 12px; }
+.s-season { display: grid; gap: 4px; justify-items: start; padding: 14px 16px; border-radius: var(--r-m); background: var(--paper); border: 1px solid var(--mist); }
+.s-season-when { font-size: var(--fs-caption); font-weight: 680; color: var(--shadenet-deep); text-transform: uppercase; letter-spacing: .04em; }
+.s-season-t { font-family: var(--font-display); font-weight: 700; font-stretch: 86%; font-size: 1.125rem; line-height: 1.15; }
+.s-season .btn, .s-season .label { margin-top: 6px; }
+@container (min-width: 700px) {
+  .s-seasons { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+}
+
+/* Light skin: soft green pill on the active tab, green selected filters */
+.stab[aria-current="page"] { color: var(--shadenet-deep); }
+.stab[aria-current="page"] .stab-ic { background: color-mix(in srgb, var(--shadenet) 14%, var(--paper)); color: var(--shadenet-deep); }
+.s-tab[aria-selected="true"] { background: var(--shadenet); border-color: var(--shadenet); }
+.s-tab[aria-selected="true"] .s-tab-n { color: var(--paper); }

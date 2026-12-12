@@ -47,21 +47,35 @@
     n.items.forEach(function (b) {
       var o = (sh.items || {})[b.id] || {};
       seen[b.id] = true;
-      out.push({ id: b.id, nursery: b.nursery, plant: b.plant, size: b.size, pot: b.pot,
+      var units = o.units != null ? +o.units : b.units;
+      out.push({ id: b.id, nursery: b.nursery, plant: b.plant, kind: b.kind, size: b.size, pot: b.pot,
         price: o.price != null ? o.price : b.price,
         best: o.best != null ? !!o.best : (o.bestseller != null ? !!o.bestseller : b.best),
-        soldOut: o.soldOut != null ? !!o.soldOut : b.soldOut, added: !!o.added });
+        soldOut: units === 0 || (o.soldOut != null ? !!o.soldOut : b.soldOut), units: units, photo: o.photo || null, added: !!o.added });
     });
     Object.keys(sh.items || {}).forEach(function (id) {
       var o = sh.items[id];
       if (!o.added || seen[id] || !D.plants[o.plant]) return;
-      out.push({ id: id, nursery: n.id, plant: o.plant, size: o.size, pot: o.pot, price: o.price, best: !!(o.best || o.bestseller), soldOut: !!o.soldOut, added: true });
+      var u = o.units != null ? +o.units : 10;
+      out.push({ id: id, nursery: n.id, plant: o.plant, kind: D.plants[o.plant].kind || 'plant', size: o.size, pot: o.pot, price: o.price, best: !!(o.best || o.bestseller), soldOut: u === 0 || !!o.soldOut, units: u, photo: o.photo || null, added: true });
     });
     return out;
   }
   function itemMap() { var m = {}; items().forEach(function (it) { m[it.id] = it; }); return m; }
   function plantName(it) { return D.plants[it.plant].name; }
-  function plantPhoto(it) { return D.plants[it.plant].photo; }
+  function plantPhoto(it) { return it.photo || D.plants[it.plant].photo; }
+  function unitsText(it) { return it.soldOut ? 'Sold out' : plural(it.units, 'unit', 'units') + ' in stock'; }
+  /* Take units out of stock for a sale (app order accepted, or walk-in). At 0 the item shows as sold out to buyers. */
+  function takeStock(lines) {
+    var map = itemMap(), gone = [];
+    (lines || []).forEach(function (l) {
+      var it = map[l.id]; if (!it || it.units == null) return;
+      var left = Math.max(0, it.units - (l.qty || 0));
+      Bus.setItem(nid(), it.id, left === 0 ? { units: 0, soldOut: true } : { units: left });
+      if (left === 0) gone.push(plantName(it));
+    });
+    return gone;
+  }
   function salesOrders() { return Bus.orders(nid()); }
   function ruleOf() { return shop().rule || nursery().rule; }
   function isOpen() { return shop().isOpen !== false; }
@@ -101,7 +115,7 @@
   function buyerLabel(o) { return o.source === 'walkin' ? 'Walk-in sale' : 'Buyer · ' + (o.area || 'Nearby'); }
   function lineInfo(l, map) {
     var it = map[l.id];
-    return { name: it ? plantName(it) : 'Plant', size: it ? it.size : '', pot: it ? it.pot : '', photo: it ? plantPhoto(it) : nursery().photo, qty: l.qty, price: l.price != null ? l.price : (it ? it.price : 0) };
+    return { name: it ? plantName(it) : 'Item', size: it ? it.size : '', pot: it ? it.pot : '', photo: it ? plantPhoto(it) : nursery().photo, qty: l.qty, price: l.price != null ? l.price : (it ? it.price : 0) };
   }
 
   /* ---------- Exported contract ---------- */
@@ -166,7 +180,7 @@
   function updateBadge() {
     var n = newOrders().length;
     $$('[data-badge]').forEach(function (b) { b.textContent = n || ''; b.hidden = !n; });
-    document.title = (n ? '(' + n + ') ' : '') + 'Hariyali for nurseries. Investor demo';
+    document.title = (n ? '(' + n + ') ' : '') + 'Hariyali for nurseries';
   }
   /* A new order from the buyer tab: tell the owner once. */
   function checkNew(silent) {
@@ -210,8 +224,7 @@
   function callSheet(o) {
     sheet({ title: 'Call the buyer',
       html: '<p class="t-body-l">Hariyali connects you to the buyer. Their phone number stays hidden, and so does yours.</p>' +
-        '<p class="label s-demo-note">' + Icon('info', 16) + 'Demo: no call is made.</p>' +
-        '<button class="btn btn--block s-sheet-go" type="button" data-sheet-close>Done</button>' });
+        '<button class="btn btn--block s-sheet-go" type="button" data-sheet-close>' + Icon('phone', 20) + 'Call ' + esc((o.buyer && o.buyer.name) || 'the buyer') + '</button>' });
   }
 
   function declineSheet(id) {
@@ -219,19 +232,21 @@
     var R = [{ v: 'stock', t: 'Out of stock' }, { v: 'today', t: 'Can\'t deliver today' }, { v: 'closing', t: 'Shop is closing' }];
     var names = { stock: 'Out of stock', today: 'Can\'t deliver today', closing: 'Shop is closing' };
     var sh = sheet({ title: 'Why can\'t you take it?',
-      html: '<p class="row-sub s-sheet-lede" id="dcLabel">Pick one. The buyer is told, and the refund starts by itself (demo).</p>' + radios('reason', R, reason, 'dcLabel') +
+      html: '<p class="row-sub s-sheet-lede" id="dcLabel">Pick one. The buyer is told, and the refund starts by itself.</p>' + radios('reason', R, reason, 'dcLabel') +
         '<button class="btn btn--block s-sheet-go" type="button" id="dcGo">Tell the buyer</button>' });
     bindRadios(sh.el, 'reason', function (v) { reason = v; });
     sh.el.querySelector('#dcGo').addEventListener('click', function () {
       Bus.updateOrder(id, { status: 'rejected', reason: names[reason], rejectReason: names[reason], rejectedAt: new Date().toISOString() });
-      closeSheet(); notify('Order declined. The buyer is told (demo).');
+      closeSheet(); notify('Order declined. The buyer is told.');
       if (Router.current() === 'order') Router.go('orders');
     });
   }
 
   function acceptOrder(id) {
+    var o = Bus.order(id);
     Bus.updateOrder(id, { status: 'accepted', step: 0, acceptedAt: new Date().toISOString() });
-    notify('Order accepted. Start packing.');
+    var gone = o ? takeStock(o.lines) : [];
+    notify('Order accepted. Start packing.' + (gone.length ? ' ' + gone.join(', ') + ' is now sold out.' : ''));
   }
 
   /* ===================== 1. Sign in ===================== */
@@ -243,11 +258,11 @@
         '<section class="scr dark scr--s scr--signin"><div class="scr-body s-body">' +
           '<div class="s-brand">' + Logo({ variant: 'lockup', tone: 'dark', size: 32 }) + '</div>' +
           '<h1 class="t-display-xl s-signin-h">Hariyali for nurseries.</h1>' +
-          '<p class="t-body-l s-signin-lede">Take orders, set your own prices and see what sells. No commission on plant sales (proposed).</p>' +
-          '<div class="s-who"><img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + ', demo photo"><div class="row-main"><p class="row-title">' + n.name + '</p><p class="row-sub">' + n.area + ' · demo nursery</p></div></div>' +
-          '<div class="s-form"><label class="field"><span class="field-label">Mobile number (demo)</span><input class="input" id="siPhone" type="text" inputmode="numeric" value="+91 00000 00000" autocomplete="off"></label>' +
-          '<label class="field"><span class="field-label">One-time code (demo)</span><input class="input" id="siOtp" type="text" inputmode="numeric" value="123456" autocomplete="off"></label>' +
-          '<p class="label s-demo-note">' + Icon('info', 16) + 'Demo: no SMS is sent. The nursery is fictional.</p></div>' +
+          '<p class="t-body-l s-signin-lede">Take orders, set your own prices and see what sells. No commission on plant sales.</p>' +
+          '<div class="s-who"><img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + '"><div class="row-main"><p class="row-title">' + n.name + '</p><p class="row-sub">' + n.area + '</p></div></div>' +
+          '<div class="s-form"><label class="field"><span class="field-label">Mobile number</span><input class="input" id="siPhone" type="text" inputmode="numeric" value="+91 00000 00000" autocomplete="off"></label>' +
+          '<label class="field"><span class="field-label">One-time code</span><input class="input" id="siOtp" type="text" inputmode="numeric" value="123456" autocomplete="off"></label>' +
+          '</div>' +
         '</div><div class="scr-foot"><button class="btn btn--leaf btn--block" type="button" id="siGo">Sign in to ' + n.name + '</button></div></section>';
       host.querySelector('#siGo').addEventListener('click', function () {
         S.signedIn = true; Core.save(); checkNew(true); Router.go('today');
@@ -267,8 +282,7 @@
       '<ul class="s-alert-lines">' + shown + more + '</ul>' +
       '<div class="s-alert-acts"><button class="btn btn--leaf s-big" type="button" data-accept="' + o.id + '" data-fk="acc-' + o.id + '">Accept order</button>' +
       '<button class="btn btn--ghost-dark" type="button" data-decline="' + o.id + '">Can\'t take it</button></div>' +
-      '<button class="s-alert-open" type="button" data-order="' + o.id + '">See the whole order' + Icon('chevron', 16) + '</button>' +
-      '<p class="s-alert-note">Buyers are waiting. Please answer within 5 minutes (proposed).</p></article>';
+      '<button class="s-alert-open" type="button" data-order="' + o.id + '">See the whole order' + Icon('chevron', 16) + '</button></article>';
   }
   function attention(todayOrders) {
     var rows = [], map = itemMap();
@@ -278,7 +292,7 @@
     });
     var out = items().filter(function (it) { return it.soldOut; });
     if (out.length) rows.push('<button class="s-att" type="button" data-go="shop"><span class="s-att-ic">' + Icon('leaf', 20) + '</span>' +
-      '<span class="row-main"><span class="row-title">' + plural(out.length, 'plant is', 'plants are') + ' sold out</span><span class="row-sub">' + esc(out.map(plantName).join(', ')) + '. Back in stock? Switch it on.</span></span>' + Icon('chevron', 18) + '</button>');
+      '<span class="row-main"><span class="row-title">' + plural(out.length, 'item is', 'items are') + ' sold out</span><span class="row-sub">' + esc(out.map(plantName).join(', ')) + '. Back in stock? Update the count.</span></span>' + Icon('chevron', 18) + '</button>');
     var age = photoAge();
     if (age > 7) rows.push('<div class="s-att s-att--static"><span class="s-att-ic">' + Icon('camera', 20) + '</span>' +
       '<span class="row-main"><span class="row-title">Photos are ' + age + ' days old</span><span class="row-sub">Buyers see the date. Fresh photos build trust.</span></span>' +
@@ -293,7 +307,7 @@
     var sum = all.reduce(function (s, o) { return s + tot(o); }, 0);
     return '<div class="s-today"><p class="s-today-k">Sold today</p><p class="s-today-n num">' + rupee(sum) + '</p>' +
       '<dl class="s-stats"><div><dt>App orders</dt><dd class="num">' + app + '</dd></div><div><dt>Walk-in sales</dt><dd class="num">' + wk + '</dd></div></dl>' +
-      '<p class="label s-sample">' + Icon('info', 16) + 'Sample data, plus the orders you take in this demo.</p></div>';
+      '<p class="label s-sample">' + Icon('info', 16) + 'Sample data, plus the orders you take here.</p></div>';
   }
   Router.register('today', {
     tone: 'light', back: null, live: true,
@@ -328,10 +342,39 @@
       });
     }
   });
+  /* The owner's own photos. Each upload replaces the catalogue photo buyers see for that item. */
   function updatePhotos() {
-    var d = new Date(); Bus.setShop(nid(), { photoDate: dm(d) });
-    notify('Photos updated today. Buyers see ' + dm(d) + '.');
+    var its = items(), pick = null;
+    var sh = sheet({ title: 'Your photos',
+      html: '<p class="t-body-l">Photograph what you have on the bench today. Buyers see your photo instead of a catalogue one.</p>' +
+        '<input class="sr-only" id="phFile" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">' +
+        '<ul class="s-phlist">' + its.map(function (it) {
+          return '<li class="s-phrow"><img class="thumb thumb--lg" src="' + plantPhoto(it) + '" alt="' + esc(plantName(it)) + '" data-phimg="' + it.id + '">' +
+            '<span class="row-main"><span class="row-title">' + esc(plantName(it)) + '</span><span class="row-sub">' + esc(it.size) + ' · <span data-phst="' + it.id + '">' + (it.photo ? 'Your photo' : 'Catalogue photo') + '</span></span></span>' +
+            '<button class="btn btn--small btn--ghost" type="button" data-phup="' + it.id + '">' + Icon('camera', 16) + 'Upload</button></li>';
+        }).join('') + '</ul>' +
+        '<button class="btn btn--block s-sheet-go" type="button" data-sheet-close>Done</button>' });
+    var el = sh.el;
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-phup]'); if (!b) return;
+      pick = b.getAttribute('data-phup'); el.querySelector('#phFile').value = ''; el.querySelector('#phFile').click();
+    });
+    el.querySelector('#phFile').addEventListener('change', function (e) {
+      var id = pick;
+      Core.readPhoto(e.target.files && e.target.files[0], 480).then(function (src) {
+        if (!src || !id) { if (id) notify('That file is not a photo we can read.'); return; }
+        var d = new Date();
+        if (Bus.setItem(nid(), id, { photo: src }) === false) { notify('No space left for more photos in this browser. Start over in More to clear old ones.'); return; }
+        Bus.setShop(nid(), { photoDate: dm(d) });
+        var im = el.querySelector('[data-phimg="' + id + '"]'); if (im) im.src = src;
+        var stt = el.querySelector('[data-phst="' + id + '"]'); if (stt) stt.textContent = 'Your photo';
+        notify('Photo saved. Buyers see it now.');
+      });
+    });
+    return sh;
   }
+  /* Quick refresh: the owner confirms today's bench matches the photos (sets the date buyers see). */
+  function markPhotosToday() { var d = new Date(); Bus.setShop(nid(), { photoDate: dm(d) }); notify('Photos marked as of today, ' + dm(d) + '.'); }
 
   /* ===================== 3. Orders ===================== */
   var TABSET = [['new', 'New'], ['prep', 'Preparing'], ['way', 'On the way'], ['done', 'Done'], ['problems', 'Problems']];
@@ -381,14 +424,30 @@
 
   /* ===================== 4. One order ===================== */
   function packSheet(o) {
-    var map = itemMap(), l = lineInfo(o.lines[0], map);
-    var sh = sheet({ title: 'Photo of the packed plants',
-      html: '<p class="t-body-l">A photo of the packed plants helps if the buyer reports a problem later.</p>' +
-        '<div class="rp-ph s-packph"><img class="thumb thumb--lg" src="' + l.photo + '" alt="Stand-in photo of the packed plants"><span class="row-sub">Stand-in photo for the demo. No camera is used.</span></div>' +
-        '<button class="btn btn--block s-sheet-go" type="button" id="pkPhoto">' + Icon('camera', 20) + 'Use this photo and mark packed</button>' +
+    var map = itemMap(), l = lineInfo(o.lines[0], map), shot = '';
+    var sh = sheet({ title: 'Photo before it ships',
+      html: '<p class="t-body-l">Take a photo of the packed order. The buyer sees it before it arrives, and it helps if they report a problem later.</p>' +
+        '<input class="sr-only" id="pkFile" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">' +
+        '<div class="rp-ph s-packph" id="pkPrev" hidden><img class="s-packimg" id="pkImg" src="" alt="Your photo of the packed order"></div>' +
+        '<button class="btn btn--block s-sheet-go" type="button" id="pkPhoto">' + Icon('camera', 20) + '<span id="pkPhotoL">Take a photo</span></button>' +
+        '<button class="btn btn--block btn--leaf" type="button" id="pkSend" hidden>Send photo and mark packed</button>' +
+        '<button class="link-btn s-pk-sample" type="button" id="pkSample">No camera here? Use the catalogue photo</button>' +
         '<button class="btn btn--block btn--ghost" type="button" id="pkSkip">Mark packed without a photo</button>' });
-    function go(photo) { Bus.updateOrder(o.id, { step: 1, packPhoto: photo, packedAt: new Date().toISOString() }); closeSheet(); notify('Packed. Next: send it out.'); }
-    sh.el.querySelector('#pkPhoto').addEventListener('click', function () { go(true); });
+    function go(photo) {
+      Bus.updateOrder(o.id, { step: 1, packPhoto: photo, packedAt: new Date().toISOString() });
+      if (!Bus.saved() && photo) { Bus.updateOrder(o.id, { step: 1, packPhoto: true, packedAt: new Date().toISOString() }); }
+      closeSheet(); notify(photo ? 'Packed. The buyer can see your photo.' : 'Packed. Next: send it out.');
+    }
+    function show(src) {
+      if (!src) { notify('That file is not a photo we can read.'); return; }
+      shot = src; sh.el.querySelector('#pkImg').src = src; sh.el.querySelector('#pkPrev').hidden = false;
+      sh.el.querySelector('#pkSend').hidden = false; sh.el.querySelector('#pkPhotoL').textContent = 'Take another photo';
+      sh.el.querySelector('#pkSend').focus();
+    }
+    sh.el.querySelector('#pkPhoto').addEventListener('click', function () { sh.el.querySelector('#pkFile').click(); });
+    sh.el.querySelector('#pkFile').addEventListener('change', function (e) { Core.readPhoto(e.target.files && e.target.files[0], 560).then(show); });
+    sh.el.querySelector('#pkSample').addEventListener('click', function () { show(l.photo); });
+    sh.el.querySelector('#pkSend').addEventListener('click', function () { go(shot || true); });
     sh.el.querySelector('#pkSkip').addEventListener('click', function () { go(false); });
   }
   function courierSheet(o) {
@@ -405,10 +464,10 @@
   function reply(o, kind) {
     var r = Object.assign({}, o.report, { reply: kind, repliedAt: new Date().toISOString() });
     Bus.updateOrder(o.id, { report: r });
-    notify(kind === 'replace' ? 'You are sending a replacement. The buyer is told.' : (kind === 'refund' ? 'Refund started (demo). The buyer is told.' : 'Marked: you will call the buyer.'));
+    notify(kind === 'replace' ? 'You are sending a replacement. The buyer is told.' : (kind === 'refund' ? 'Refund started. The buyer is told.' : 'Marked: you will call the buyer.'));
     if (kind === 'call') callSheet(o);
   }
-  var REPLIES = { replace: 'You are sending a replacement.', refund: 'You started a refund (demo).', call: 'You are calling the buyer.' };
+  var REPLIES = { replace: 'You are sending a replacement.', refund: 'You started a refund.', call: 'You are calling the buyer.' };
   Router.register('order', {
     tone: 'light', back: 'orders', live: true,
     render: function (host) {
@@ -431,12 +490,13 @@
         '<tr class="s-bill-tot"><th scope="row">Total</th><td class="num">' + rupee(tot(o)) + '</td></tr></tbody></table>';
       var buyer = walk ? '' :
         '<div class="section s-sect"><h2 class="section-title">The buyer</h2><ul class="s-facts">' +
-          '<li>' + Icon('pin', 20) + '<span><b>' + esc(o.area || 'Nearby') + '</b><span class="row-sub">' + buyerKm(o) + ' km from your nursery. The full address shows when you send it out (demo).</span></span></li>' +
+          (o.buyer && o.buyer.name ? '<li>' + Icon('user', 20) + '<span><b>' + esc(o.buyer.name) + '</b><span class="row-sub">' + esc(o.buyer.phone || '') + ' · number hidden, calls go through Hariyali</span></span></li>' : '') +
+          '<li>' + Icon('pin', 20) + '<span><b>' + esc(o.area || 'Nearby') + '</b><span class="row-sub">' + buyerKm(o) + ' km from your nursery. ' + (o.buyer && o.buyer.address ? esc(o.buyer.address) : 'The full address shows when you send it out.') + '</span></span></li>' +
           '<li>' + Icon('wallet', 20) + '<span><b>' + payText(o) + '</b><span class="row-sub">' + (o.pay === 'cod' ? 'Collect ' + rupee(tot(o)) + ' when you hand over the plants.' : 'Nothing to collect.') + '</span></span></li>' +
           (o.deliveredBy ? '<li>' + Icon('truck', 20) + '<span><b>' + (o.deliveredBy === 'courier' ? 'A local courier delivers' : 'Your own staff deliver') + '</b></span></li>' : '') +
-          (o.packPhoto ? '<li>' + Icon('camera', 20) + '<span><b>Packing photo saved</b><span class="row-sub">Stand-in photo, kept in case of a problem report.</span></span></li>' : '') +
-          (o.status === 'rejected' ? '<li>' + Icon('cross', 20) + '<span><b>You declined: ' + esc(o.reason || 'no reason given') + '</b><span class="row-sub">The buyer\'s refund started (demo).</span></span></li>' : '') +
-          '</ul><button class="btn btn--ghost btn--small s-callbtn" type="button" id="odCall">' + Icon('phone', 18) + 'Call the buyer (through Hariyali, demo)</button></div>';
+          (o.packPhoto ? '<li class="s-packli">' + (typeof o.packPhoto === 'string' ? '<img class="thumb thumb--lg" src="' + o.packPhoto + '" alt="Your photo of the packed order">' : Icon('camera', 20)) + '<span><b>Photo sent to the buyer</b><span class="row-sub">Kept in case of a problem report.</span></span></li>' : '') +
+          (o.status === 'rejected' ? '<li>' + Icon('cross', 20) + '<span><b>You declined: ' + esc(o.reason || 'no reason given') + '</b><span class="row-sub">The buyer\'s refund started.</span></span></li>' : '') +
+          '</ul><button class="btn btn--ghost btn--small s-callbtn" type="button" id="odCall">' + Icon('phone', 18) + 'Call the buyer through Hariyali</button></div>';
       var rep = '';
       if (o.report) {
         var r = o.report;
@@ -447,7 +507,7 @@
             '<div class="s-replies"><button class="btn' + (/refund/i.test(r.want) ? ' btn--ghost' : '') + '" type="button" data-reply="replace" data-fk="rp-replace">Send a replacement</button>' +
             '<button class="btn' + (/refund/i.test(r.want) ? '' : ' btn--ghost') + '" type="button" data-reply="refund">Refund</button>' +
             '<button class="btn btn--ghost" type="button" data-reply="call">Call the buyer</button></div>') +
-          '<p class="label s-policy">' + Icon('info', 16) + 'Who pays for replacements is still being decided (proposed policy). Demo: no money moves.</p></div></div>';
+          '</div></div>';
       }
       var foot = '';
       if (o.status === 'new') foot = '<button class="btn btn--block s-big" type="button" id="odAccept">Accept order</button><button class="btn btn--block btn--ghost" type="button" id="odDecline">Can\'t take it</button>';
@@ -468,7 +528,7 @@
       on('#odDecline', function () { declineSheet(o.id); });
       on('#odPack', function () { packSheet(o); });
       on('#odOut', function () { courierSheet(o); });
-      on('#odDone', function () { Bus.updateOrder(o.id, { step: 3, deliveredAt: new Date().toISOString() }); notify(o.pay === 'cod' ? 'Delivered. Cash collected (demo).' : 'Delivered. Well done.'); });
+      on('#odDone', function () { Bus.updateOrder(o.id, { step: 3, deliveredAt: new Date().toISOString() }); notify(o.pay === 'cod' ? 'Delivered. Cash collected.' : 'Delivered. Well done.'); });
       on('#odCall', function () { callSheet(o); });
       $$('[data-reply]', root).forEach(function (b) { b.addEventListener('click', function () { reply(o, b.getAttribute('data-reply')); }); });
     }
@@ -483,30 +543,35 @@
       if (signedInGate(host)) return;
       var its = items(), age = photoAge(), promos = Bus.activePromos(nid()).length;
       var body =
-        '<div class="s-photos' + (age > 7 ? ' is-old' : '') + '">' + Icon('camera', 24) + '<div class="row-main"><p class="row-title">Photos updated ' + esc(photoDate()) + '</p>' +
-          '<p class="row-sub">' + (age > 7 ? age + ' days old. Buyers like fresh photos.' : 'Buyers see this date on every plant.') + '</p></div>' +
-          '<button class="btn btn--small' + (age > 7 ? '' : ' btn--ghost') + '" type="button" id="shPhotos">Update now</button></div>' +
+        '<div class="s-photos' + (age > 7 ? ' is-old' : '') + '">' + Icon('camera', 24) + '<div class="row-main"><p class="row-title">Your photos · updated ' + esc(photoDate()) + '</p>' +
+          '<p class="row-sub">' + its.filter(function (x) { return x.photo; }).length + ' of ' + its.length + ' items use your own photo. ' + (age > 7 ? age + ' days old.' : '') + '</p></div>' +
+          '<div class="s-photos-acts"><button class="btn btn--small" type="button" id="shUpload">' + Icon('camera', 16) + 'Upload photos</button>' +
+          '<button class="link-btn" type="button" id="shPhotos">Still the same today</button></div></div>' +
         '<ul class="s-links">' +
           '<li><button class="s-link" type="button" data-go="delivery">' + Icon('truck', 22) + '<span class="row-main"><span class="row-title">Your delivery rule</span><span class="row-sub">' + esc(ruleSentence(ruleOf())) + '</span></span>' + Icon('chevron', 18) + '</button></li>' +
           '<li><button class="s-link" type="button" data-go="promos">' + ic('tag', 22) + '<span class="row-main"><span class="row-title">Your offers</span><span class="row-sub">' + (promos ? plural(promos, 'offer is', 'offers are') + ' on' : 'No offer is on') + '</span></span>' + Icon('chevron', 18) + '</button></li></ul>' +
-        '<div class="section s-sect"><h2 class="section-title">Your plants · ' + its.length + '</h2><ul class="s-plants">' + its.map(function (it) {
+        '<div class="section s-sect"><h2 class="section-title">Your stock · ' + its.length + ' items · ' + its.reduce(function (a, x) { return a + (x.soldOut ? 0 : x.units); }, 0) + ' units</h2><ul class="s-plants">' + its.map(function (it) {
           return '<li class="srow' + (it.soldOut ? ' is-out' : '') + '"><button class="srow-main" type="button" data-item="' + it.id + '" data-fk="it-' + it.id + '">' +
             '<img class="thumb thumb--lg" src="' + plantPhoto(it) + '" alt="' + esc(plantName(it)) + '" loading="lazy"><span class="row-main">' +
             (it.best ? '<span class="mrow-best">' + Icon('star', 14) + 'Bestseller</span>' : '') +
             '<span class="row-title">' + esc(plantName(it)) + '</span><span class="row-sub">' + esc(it.size) + ' · ' + esc(it.pot) + '</span><span class="srow-price num">' + rupee(it.price) + '</span></span></button>' +
-            '<span class="srow-sw">' + sw('st-' + it.id, !it.soldOut, 'In stock: ' + esc(plantName(it)) + ', ' + esc(it.size), 'st-' + it.id) + '<span class="srow-swl">' + (it.soldOut ? 'Sold out' : 'In stock') + '</span></span></li>';
+            '<span class="srow-sw">' + sw('st-' + it.id, !it.soldOut, 'In stock: ' + esc(plantName(it)) + ', ' + esc(it.size), 'st-' + it.id) + '<span class="srow-swl">' + (it.soldOut ? 'Sold out' : 'In stock') + '</span>' +
+            '<span class="srow-units num' + (!it.soldOut && it.units <= 5 ? ' is-low' : '') + '">' + (it.soldOut ? '0 units' : plural(it.units, 'unit', 'units')) + '</span></span></li>';
         }).join('') + '</ul></div>' +
         '<a class="s-ext" href="index.html#shop" target="_blank" rel="noopener">' + ic('out', 18) + 'See my shop as buyers see it</a>';
       host.innerHTML = tabScreen('scr--shop', 'shop', 'Your shop', 'This is what buyers see. Your prices, your stock.', body,
-        '<button class="btn btn--block" type="button" id="shAdd">' + Icon('plus', 20) + 'Add a plant</button>');
+        '<button class="btn btn--block" type="button" id="shAdd">' + Icon('plus', 20) + 'Add an item</button>');
       var root = host.querySelector('.scr');
-      root.querySelector('#shPhotos').addEventListener('click', updatePhotos);
+      root.querySelector('#shPhotos').addEventListener('click', markPhotosToday);
+      root.querySelector('#shUpload').addEventListener('click', updatePhotos);
       root.querySelector('#shAdd').addEventListener('click', addPlantSheet);
       $$('.srow-sw .switch', root).forEach(function (b) {
         b.addEventListener('click', function () {
           var id = b.id.slice(3), now = swOn(b);   /* now = in stock; flip it */
-          Bus.setItem(nid(), id, { soldOut: now });
-          notify(now ? 'Marked sold out. Buyers can\'t add it.' : 'Back in stock. Buyers can add it.');
+          var cur = itemMap()[id], patch = { soldOut: now };
+          if (!now && cur && !cur.units) patch.units = 10;
+          Bus.setItem(nid(), id, patch);
+          notify(now ? 'Marked sold out. Buyers can\'t add it.' : 'Back in stock' + (patch.units ? ' with 10 units. Change the count on the item.' : '. Buyers can add it.'));
         });
       });
       root.addEventListener('click', function (e) {
@@ -518,8 +583,8 @@
 
   function addPlantSheet() {
     var st = { plant: '', size: SIZES[0], pot: POTS[0], price: '' };
-    var sh = sheet({ title: 'Add a plant',
-      html: '<h3 class="rp-h" id="apPlant">Which plant?</h3>' +
+    var sh = sheet({ title: 'Add an item',
+      html: '<h3 class="rp-h" id="apPlant">What are you adding?</h3>' +
         '<div class="s-radios" role="radiogroup" aria-labelledby="apPlant">' + Object.keys(D.plants).map(function (k) {
           var p = D.plants[k];
           return '<button class="s-opt" type="button" role="radio" aria-checked="false" data-plant="' + k + '"><span class="s-radio" aria-hidden="true"></span><img class="thumb" src="' + p.photo + '" alt="' + esc(p.name) + '"><span class="row-main"><span class="row-title">' + esc(p.name) + '</span></span></button>';
@@ -527,7 +592,7 @@
         '<h3 class="rp-h" id="apSize">Size</h3><div class="chip-row" role="radiogroup" aria-labelledby="apSize">' + SIZES.map(function (v, i) { return '<button class="chip" type="button" role="radio" aria-checked="' + (i === 0) + '" data-size="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
         '<h3 class="rp-h" id="apPot">Pot</h3><div class="chip-row" role="radiogroup" aria-labelledby="apPot">' + POTS.map(function (v, i) { return '<button class="chip" type="button" role="radio" aria-checked="' + (i === 0) + '" data-pot="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
         '<label class="field s-pricefield"><span class="field-label">Price (₹)</span><input class="input s-input-big num" id="apPrice" type="text" inputmode="numeric" autocomplete="off" placeholder="For example 349"></label>' +
-        '<button class="btn btn--block s-sheet-go" type="button" id="apGo" disabled>Add to my shop</button><p class="label rp-hint" id="apHint" aria-live="polite">Choose a plant and set a price.</p>' });
+        '<button class="btn btn--block s-sheet-go" type="button" id="apGo" disabled>Add to my shop</button><p class="label rp-hint" id="apHint" aria-live="polite">Choose an item and set a price.</p>' });
     var el = sh.el;
     function check() { var ok = st.plant && +st.price >= 1; el.querySelector('#apGo').disabled = !ok; el.querySelector('#apHint').hidden = !!ok; }
     bindRadios(el, 'plant', function (v) { st.plant = v; check(); });
@@ -537,7 +602,7 @@
     el.querySelector('#apGo').addEventListener('click', function () {
       var k = 1, cur = shop().items || {};
       while (cur[nid() + '-x' + k]) k++;
-      Bus.setItem(nid(), nid() + '-x' + k, { added: true, plant: st.plant, size: st.size, pot: st.pot, price: +st.price, soldOut: false, best: false, bestseller: false });
+      Bus.setItem(nid(), nid() + '-x' + k, { added: true, plant: st.plant, size: st.size, pot: st.pot, price: +st.price, units: 10, soldOut: false, best: false, bestseller: false });
       closeSheet(); notify(D.plants[st.plant].name + ' added. Buyers can see it now.');
     });
   }
@@ -549,17 +614,24 @@
       if (signedInGate(host)) return;
       var it = itemMap()[S.itemId];
       if (!it) { host.innerHTML = '<section class="scr"></section>'; Router.go('shop'); return; }
-      var st = { price: it.price, soldOut: it.soldOut, best: it.best };
+      var st = { price: it.price, soldOut: it.soldOut, best: it.best, units: it.units || 0, photo: it.photo || null };
       var body =
-        '<div class="s-itemhead"><img class="s-itemph" src="' + plantPhoto(it) + '" alt="' + esc(plantName(it)) + '"><div><h2 class="t-display-l s-otitle">' + esc(plantName(it)) + '</h2><p class="row-sub">' + esc(it.size) + ' · ' + esc(it.pot) + '</p></div></div>' +
+        '<div class="s-itemhead"><img class="s-itemph" id="itPh" src="' + plantPhoto(it) + '" alt="' + esc(plantName(it)) + '"><div><h2 class="t-display-l s-otitle">' + esc(plantName(it)) + '</h2><p class="row-sub">' + esc(it.size) + ' · ' + esc(it.pot) + '</p>' +
+          '<input class="sr-only" id="itFile" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">' +
+          '<button class="btn btn--small btn--ghost s-itemup" type="button" id="itUp">' + Icon('camera', 16) + (it.photo ? 'Change photo' : 'Upload your photo') + '</button></div></div>' +
+        '<div class="section s-sect"><h2 class="section-title" id="itUnitsL">Units in stock</h2><div class="s-price">' +
+          '<button class="icon-btn s-pm" type="button" id="itUMinus" aria-label="One unit less">' + Icon('minus', 24) + '</button>' +
+          '<label class="s-price-in"><span class="sr-only">Units in stock</span><input class="input s-input-big num" id="itUnits" type="text" inputmode="numeric" autocomplete="off" value="' + st.units + '"></label>' +
+          '<button class="icon-btn s-pm" type="button" id="itUPlus" aria-label="One unit more">' + Icon('plus', 24) + '</button></div>' +
+          '<p class="row-sub" id="itUHint" aria-live="polite"></p></div>' +
         '<div class="section s-sect"><h2 class="section-title" id="itPriceL">Price</h2><div class="s-price">' +
           '<button class="icon-btn s-pm" type="button" id="itMinus" aria-label="Lower the price by 10 rupees">' + Icon('minus', 24) + '</button>' +
           '<label class="s-price-in"><span class="sr-only">Price in rupees</span><span class="s-rs" aria-hidden="true">₹</span><input class="input s-input-big num" id="itPrice" type="text" inputmode="numeric" autocomplete="off" value="' + st.price + '"></label>' +
           '<button class="icon-btn s-pm" type="button" id="itPlus" aria-label="Raise the price by 10 rupees">' + Icon('plus', 24) + '</button></div>' +
           '<p class="row-sub" id="itHint" aria-live="polite">Buyers will see ' + rupee(st.price) + '.</p></div>' +
-        '<ul class="s-toggles"><li class="row"><div class="row-main"><p class="row-title">In stock</p><p class="row-sub">Off means buyers see "Sold out".</p></div>' + sw('itStock', !st.soldOut, 'In stock') + '</li>' +
+        '<ul class="s-toggles"><li class="row"><div class="row-main"><p class="row-title">In stock</p><p class="row-sub">Off means buyers see "Sold out". At 0 units it switches off by itself.</p></div>' + sw('itStock', !st.soldOut, 'In stock') + '</li>' +
           '<li class="row"><div class="row-main"><p class="row-title">Bestseller tag</p><p class="row-sub">Shows a star tag on this plant.</p></div>' + sw('itBest', st.best, 'Bestseller tag') + '</li></ul>';
-      host.innerHTML = subScreen('scr--item', 'shop', 'Edit plant', body,
+      host.innerHTML = subScreen('scr--item', 'shop', 'Edit item', body,
         '<button class="btn btn--block s-big" type="button" id="itSave">Save changes</button>');
       var root = host.querySelector('.scr'), inp = root.querySelector('#itPrice'), hint = root.querySelector('#itHint'), save = root.querySelector('#itSave');
       function valid() { return +st.price >= 1 && +st.price <= 99999; }
@@ -567,12 +639,28 @@
       inp.addEventListener('input', function () { st.price = digits(inp.value).slice(0, 5); inp.value = st.price; paint(); });
       root.querySelector('#itMinus').addEventListener('click', function () { st.price = Math.max(1, (+st.price || 0) - 10); inp.value = st.price; paint(); });
       root.querySelector('#itPlus').addEventListener('click', function () { st.price = Math.min(99999, (+st.price || 0) + 10); inp.value = st.price; paint(); });
+      var uIn = root.querySelector('#itUnits'), uHint = root.querySelector('#itUHint');
+      function paintU() { uIn.value = st.units; uHint.textContent = st.units ? 'Buyers can order up to ' + st.units + '.' + (st.units <= 5 ? ' They see "Only ' + st.units + ' left".' : '') : 'At 0, buyers see "Sold out".'; }
+      paintU();
+      uIn.addEventListener('input', function () { st.units = Math.min(9999, +digits(uIn.value).slice(0, 4) || 0); paintU(); });
+      root.querySelector('#itUMinus').addEventListener('click', function () { st.units = Math.max(0, st.units - 1); paintU(); });
+      root.querySelector('#itUPlus').addEventListener('click', function () { st.units = Math.min(9999, st.units + 1); paintU(); });
+      root.querySelector('#itUp').addEventListener('click', function () { root.querySelector('#itFile').click(); });
+      root.querySelector('#itFile').addEventListener('change', function (e) {
+        Core.readPhoto(e.target.files && e.target.files[0], 480).then(function (src) {
+          if (!src) { notify('That file is not a photo we can read.'); return; }
+          st.photo = src; root.querySelector('#itPh').src = src; notify('Photo ready. Save to show it to buyers.');
+        });
+      });
       var sStock = root.querySelector('#itStock'), sBest = root.querySelector('#itBest');
       sStock.addEventListener('click', function () { st.soldOut = swOn(sStock); setSw(sStock, !swOn(sStock)); });
       sBest.addEventListener('click', function () { st.best = !swOn(sBest); setSw(sBest, st.best); });
       save.addEventListener('click', function () {
         if (!valid()) return;
-        Bus.setItem(nid(), it.id, { price: +st.price, soldOut: st.soldOut, best: st.best, bestseller: st.best });
+        var patch = { price: +st.price, soldOut: st.soldOut || st.units === 0, best: st.best, bestseller: st.best, units: st.units };
+        if (st.photo && st.photo !== it.photo) patch.photo = st.photo;
+        if (Bus.setItem(nid(), it.id, patch) === false) { notify('Could not save: no space left in this browser. Try without the photo.'); return; }
+        if (patch.photo) Bus.setShop(nid(), { photoDate: dm(new Date()) });
         notify('Saved. Buyers see ' + rupee(st.price) + '.'); Router.go('shop');
       });
     }
@@ -597,17 +685,17 @@
           '<button class="s-opt" type="button" role="radio" aria-checked="' + (st.kind === 'threshold') + '" data-kind="threshold"><span class="s-radio" aria-hidden="true"></span><span class="row-main"><span class="row-title">Free above an amount</span><span class="row-sub">Free nearby when the basket is big enough. A fee otherwise.</span></span></button></div>' +
         field('dlFee', 'Delivery fee (₹)', st.fee, [40, 60, 80, 100]) +
         '<div id="dlThr">' + field('dlMin', 'Free above (₹)', st.min, [500, 1000, 1500]) + field('dlRad', 'Free within (km)', st.radius, [1, 2, 3, 5]) + '</div>' +
-        '<div id="dlMaxWrap">' + field('dlMax', 'Farthest you deliver (km, optional)', st.maxKm, [3, 5, 8], 'dlMaxHint') + '<p class="row-sub" id="dlMaxHint">Leave empty for no limit. Beyond this, buyers can\'t order.</p></div>';
+        '<div id="dlMaxWrap">' + field('dlMax', 'Farthest you deliver (km)', st.maxKm, [2, 3, 5, 8], 'dlMaxHint') + '<p class="row-sub" id="dlMaxHint">Buyers farther than this don\'t see your shop. Deliver 5 km or more and buyers outside their distance filter still see you.</p></div>';
       host.innerHTML = subScreen('scr--delivery', 'shop', 'Delivery', body, '<button class="btn btn--block s-big" type="button" id="dlSave">Save my delivery rule</button>');
       var root = host.querySelector('.scr');
       function rule() {
-        if (st.kind === 'flat') return { type: 'flat', fee: +st.fee };
-        var o = { type: 'threshold', min: +st.min, radius: +st.radius, fee: +st.fee };
+        var o = st.kind === 'flat' ? { type: 'flat', fee: +st.fee } : { type: 'threshold', min: +st.min, radius: +st.radius, fee: +st.fee };
         if (+st.maxKm) o.maxKm = +st.maxKm;
         return o;
       }
       function err() {
         if (!(+st.fee >= 0 && String(st.fee) !== '')) return 'Enter a delivery fee. Use 0 for free.';
+        if (!(+st.maxKm >= 1)) return 'Enter how far you deliver, at least 1 km.';
         if (st.kind === 'threshold') {
           if (!(+st.min >= 100)) return 'Free above must be at least ₹100.';
           if (!(+st.radius >= 1)) return 'Free within must be at least 1 km.';
@@ -651,10 +739,43 @@
   function featuredSheet() {
     var sh = sheet({ title: 'Feature my shop',
       html: '<p class="t-body-l">Your shop is shown at the top of the list for 7 days. Buyers still see your own prices.</p>' +
-        '<p class="s-price-prop num">₹299 <span class="row-sub">for 7 days</span></p>' +
-        '<p class="label s-demo-note">' + Icon('info', 16) + 'Proposed price, to be tested. Demo: nothing is charged.</p>' +
-        '<button class="btn btn--block s-sheet-go" type="button" id="ftGo">Book 7 days (demo)</button>' });
-    sh.el.querySelector('#ftGo').addEventListener('click', function () { S.featured = true; Core.save(); closeSheet(); notify('Demo: featured for 7 days. Nothing was charged.'); refreshNow(); });
+        '<p class="s-price-prop num">₹299 <span class="row-sub">for 7 days</span></p><p class="row-sub">Nothing is charged yet. Payment starts once the first nurseries agree the price.</p>' +
+        '<button class="btn btn--block s-sheet-go" type="button" id="ftGo">Book 7 days</button>' });
+    sh.el.querySelector('#ftGo').addEventListener('click', function () { S.featured = true; Core.save(); closeSheet(); notify('Your shop is featured for 7 days.'); refreshNow(); });
+  }
+  /* Ready-made offers for the coming season. Hariyali drafts them; the nursery reviews and starts them. */
+  var SEASONS = [
+    { id: 'xmas', name: 'Christmas', from: [11, 18], why: 'Peace lilies and aglaonema are bought as gifts this week.', title: 'Christmas: 10% off above ₹600', kind: 'percent', value: 10, min: 600, plants: ['peacelily', 'aglaonema'] },
+    { id: 'newyear', name: 'New Year', from: [11, 28], why: 'People refresh their homes for the new year.', title: 'New Year: free delivery above ₹800', kind: 'freeDelivery', value: 0, min: 800, plants: null },
+    { id: 'sankranti', name: 'Sankranti', from: [0, 10], why: 'Homes are cleaned and decorated for the festival.', title: 'Sankranti: ₹75 off above ₹750', kind: 'flat', value: 75, min: 750, plants: null },
+    { id: 'valentine', name: 'Valentine\'s Day', from: [1, 7], why: 'A flowering plant is a gift that lasts.', title: 'Valentine\'s: 15% off flowering plants', kind: 'percent', value: 15, min: 300, plants: ['peacelily'] },
+    { id: 'summer', name: 'Summer', from: [2, 15], why: 'Hot months: buyers look for plants that need little water.', title: 'Summer: 10% off easy-care plants', kind: 'percent', value: 10, min: 400, plants: ['snake', 'zz'] }
+  ];
+  /* Days until a season starts; a season that started up to a week ago counts as on now. */
+  function daysTo(md) {
+    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var d = new Date(now.getFullYear(), md[0], md[1]);
+    if ((d - today) / 86400000 < -7) d.setFullYear(d.getFullYear() + 1);
+    return Math.round((d - today) / 86400000);
+  }
+  function seasonItems(x) { return x.plants ? items().filter(function (it) { return x.plants.indexOf(it.plant) >= 0; }).map(function (it) { return it.id; }) : null; }
+  function seasonCards() {
+    var have = (shop().promos || []).map(function (p) { return p.id; });
+    var list = SEASONS.map(function (x) { return { x: x, d: daysTo(x.from) }; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 3);
+    return '<div class="section s-sect"><h2 class="section-title">Ready-made for the season</h2><p class="row-sub s-lede">Hariyali sets these up from what sells nearby. Review one, then start it.</p>' +
+      '<ul class="s-seasons">' + list.map(function (r) {
+        var x = r.x, on = have.indexOf('pr-season-' + x.id) >= 0, ids = seasonItems(x);
+        return '<li class="s-season"><p class="s-season-when">' + (r.d <= 0 ? 'On now' : 'In ' + plural(r.d, 'day', 'days')) + ' · ' + x.name + '</p>' +
+          '<p class="s-season-t">' + esc(x.title) + '</p><p class="row-sub">' + esc(x.why) + (ids ? ' On ' + plural(ids.length, 'item', 'items') + ' in your shop.' : ' On everything in your shop.') + '</p>' +
+          (on ? '<p class="label label--leaf">' + Icon('check', 16) + 'Set up</p>' :
+            '<button class="btn btn--small" type="button" data-season="' + x.id + '">Set it up' + Icon('arrow-right', 16) + '</button>') + '</li>';
+      }).join('') + '</ul></div>';
+  }
+  function useSeason(id) {
+    var x = SEASONS.filter(function (y) { return y.id === id; })[0]; if (!x) return;
+    var ids = seasonItems(x);
+    S.promoDraft = { seasonId: 'pr-season-' + x.id, title: x.title, kind: x.kind, value: x.value, min: x.min, items: ids && ids.length ? ids : null };
+    Core.save(); Router.go('promo');
   }
   function refreshNow() { var d = Router.screens[Router.current()]; if (d && d.live && !Core.sheetOpen()) refresh(); }
   Router.register('promos', {
@@ -666,12 +787,13 @@
         '<h2 class="t-display-l s-otitle s-pagetitle">Your offers</h2><p class="row-sub s-lede">Buyers see an offer on your shop card and at checkout. <b>You pay for the discount.</b> Hariyali takes no cut of the sale.</p>' +
         (list.length ? '<ul class="s-promos">' + list.map(function (p) {
           return '<li class="s-promo' + (p.active === false ? ' is-off' : '') + '"><button class="s-promo-main" type="button" data-promo="' + esc(p.id) + '" data-fk="pr-' + esc(p.id) + '"><span class="s-promo-t">' + esc(p.title) + '</span>' +
-            '<span class="row-sub">' + (p.items && p.items.length ? 'Only on ' + plural(p.items.length, 'plant', 'plants') : 'On all your plants') + ' · ' + (p.active === false ? 'Off' : 'On, buyers see it') + '</span></button>' +
+            '<span class="row-sub">' + (p.items && p.items.length ? 'Only on ' + plural(p.items.length, 'item', 'items') : 'On everything in your shop') + ' · ' + (p.active === false ? 'Off' : 'On, buyers see it') + '</span></button>' +
             sw('pw-' + esc(p.id), p.active !== false, 'Offer on: ' + esc(p.title), 'pw-' + esc(p.id)) + '</li>';
         }).join('') + '</ul>' : '<div class="empty s-empty"><h2 class="t-title">No offers yet.</h2><p class="muted">An offer can bring buyers who are deciding between nurseries.</p></div>') +
-        '<div class="s-paid"><p class="label">' + Icon('star', 16) + 'Proposed, paid option</p><h3 class="s-paid-t">Feature my shop at the top of the list for 7 days: ₹299</h3>' +
-          '<p class="row-sub">Proposed price, to be tested. Nothing is charged in this demo.</p>' +
-          (S.featured ? '<p class="label label--leaf s-replied">' + Icon('check', 16) + 'Booked for 7 days (demo)</p>' : '<button class="btn btn--ghost btn--small" type="button" id="prFeat">See how it works</button>') + '</div>';
+        seasonCards() +
+        '<div class="s-paid"><p class="label">' + Icon('star', 16) + 'Paid option</p><h3 class="s-paid-t">Feature my shop at the top of the list for 7 days: ₹299</h3>' +
+          '<p class="row-sub">Hariyali helps you put it up when buyers are looking, like before a festival.</p>' +
+          (S.featured ? '<p class="label label--leaf s-replied">' + Icon('check', 16) + 'Booked for 7 days</p>' : '<button class="btn btn--ghost btn--small" type="button" id="prFeat">See how it works</button>') + '</div>';
       host.innerHTML = subScreen('scr--promos', 'shop', 'Offers', body, '<button class="btn btn--block s-big" type="button" id="prNew">' + Icon('plus', 20) + 'Create an offer</button>');
       var root = host.querySelector('.scr');
       root.querySelector('#prNew').addEventListener('click', function () { S.promoId = null; Core.save(); Router.go('promo'); });
@@ -685,7 +807,9 @@
       });
       root.addEventListener('click', function (e) {
         var p = e.target.closest('[data-promo]');
-        if (p) { S.promoId = p.getAttribute('data-promo'); Core.save(); Router.go('promo'); }
+        if (p) { S.promoId = p.getAttribute('data-promo'); Core.save(); Router.go('promo'); return; }
+        var se = e.target.closest('[data-season]');
+        if (se) useSeason(se.getAttribute('data-season'));
       });
     }
   });
@@ -707,13 +831,13 @@
       var body =
         '<h2 class="t-display-l s-otitle s-pagetitle">' + (ex ? 'Edit your offer' : 'Create an offer') + '</h2>' +
         '<p class="label s-youpay">' + Icon('wallet', 16) + 'You pay for the discount. Hariyali takes no cut.</p>' +
-        '<div class="s-prev" aria-label="What buyers will see"><div class="ncard-media s-prev-media"><img class="' + n.crop + '" src="' + n.photo + '" alt="' + esc(n.name) + ', demo photo"><div class="ncard-shade"></div><p class="ncard-offer" id="pmPrev"></p></div>' +
+        '<div class="s-prev" aria-label="What buyers will see"><div class="ncard-media s-prev-media"><img class="' + n.crop + '" src="' + n.photo + '" alt="' + esc(n.name) + '"><div class="ncard-shade"></div><p class="ncard-offer" id="pmPrev"></p></div>' +
           '<p class="label s-prev-l">' + Icon('eye', 16) + 'This is the badge buyers see on your shop card</p></div>' +
         '<h3 class="rp-h" id="pmKindL">What kind of offer?</h3>' + radios('kind', KINDS, st.kind, 'pmKindL') +
         '<div id="pmValWrap" class="s-fieldrow"><label class="field"><span class="field-label" id="pmValL">Percent off</span><input class="input s-input-big num" id="pmVal" type="text" inputmode="numeric" autocomplete="off" value="' + st.value + '"></label></div>' +
         '<div class="s-fieldrow"><label class="field"><span class="field-label">When the basket is above (₹)</span><input class="input s-input-big num" id="pmMin" type="text" inputmode="numeric" autocomplete="off" value="' + st.min + '"></label>' +
           '<div class="chip-row s-presets" role="group" aria-label="Quick picks for basket amount">' + [500, 800, 1000, 1500].map(function (v) { return '<button class="chip" type="button" data-min="' + v + '">' + v + '</button>'; }).join('') + '</div></div>' +
-        '<ul class="s-toggles"><li class="row"><div class="row-main"><p class="row-title">Only on some plants</p><p class="row-sub">Off means all your plants.</p></div>' + sw('pmSome', st.some, 'Only on some plants') + '</li></ul>' +
+        '<ul class="s-toggles"><li class="row"><div class="row-main"><p class="row-title">Only on some items</p><p class="row-sub">Off means everything in your shop.</p></div>' + sw('pmSome', st.some, 'Only on some items') + '</li></ul>' +
         '<ul class="s-pickplants" id="pmPick" hidden>' + its.map(function (it) {
           return '<li><button class="opt-row s-chk" type="button" role="checkbox" aria-checked="' + (st.pick.indexOf(it.id) >= 0) + '" data-pick="' + it.id + '"><span class="opt-box" aria-hidden="true"></span><span class="row-main"><span class="row-title">' + esc(plantName(it)) + '</span><span class="row-sub">' + esc(it.size) + ' · ' + rupee(it.price) + '</span></span></button></li>';
         }).join('') + '</ul>' +
@@ -727,7 +851,7 @@
         if (st.kind === 'percent' && !(+st.value >= 1 && +st.value <= 90)) return 'Percent off must be from 1 to 90.';
         if (st.kind === 'flat' && !(+st.value >= 1)) return 'Enter how many rupees off.';
         if (!(+st.min >= 100)) return 'The basket amount must be at least ₹100.';
-        if (st.some && !st.pick.length) return 'Choose at least one plant, or switch off "Only on some plants".';
+        if (st.some && !st.pick.length) return 'Choose at least one item, or switch off "Only on some items".';
         if (!String(st.title).trim()) return 'Give the offer a name.';
         return '';
       }
@@ -756,7 +880,7 @@
       });
       root.querySelector('#pmSave').addEventListener('click', function () {
         if (err()) return;
-        Bus.savePromo(nid(), { id: ex ? ex.id : 'pr-' + Date.now().toString(36), title: String(st.title).trim(), kind: st.kind, value: st.kind === 'freeDelivery' ? 0 : +st.value,
+        Bus.savePromo(nid(), { id: ex ? ex.id : (draft && draft.seasonId) || 'pr-' + Date.now().toString(36), title: String(st.title).trim(), kind: st.kind, value: st.kind === 'freeDelivery' ? 0 : +st.value,
           min: +st.min, items: st.some ? st.pick.slice() : null, active: ex ? ex.active !== false : true });
         notify('Offer saved. Buyers see it now.'); Router.go('promos');
       });
@@ -780,23 +904,23 @@
         var o = saved;
         host.innerHTML = subScreen('scr--walkin', 'today', 'Walk-in sale',
           '<div class="s-saved"><div class="placed-mark" aria-hidden="true">' + Icon('check', 34) + '</div><h2 class="t-display-l s-otitle">Saved. ' + rupee(tot(o)) + '</h2>' +
-          '<p class="t-body-l muted">' + plural(o.count, 'plant', 'plants') + ' · ' + (o.pay === 'upi' ? 'UPI' : 'Cash') + '. This sale is now part of your history and your insights.</p>' +
-          '<button class="btn btn--ghost btn--block s-billbtn" type="button" id="wkBill">' + Icon('chat', 20) + 'Send the bill on WhatsApp (demo)</button></div>',
+          '<p class="t-body-l muted">' + plural(o.count, 'item', 'items') + ' · ' + (o.pay === 'upi' ? 'UPI' : 'Cash') + '. Taken out of your stock, and part of your history and insights.</p>' +
+          '<button class="btn btn--ghost btn--block s-billbtn" type="button" id="wkBill">' + Icon('chat', 20) + 'Send the bill on WhatsApp</button></div>',
           '<button class="btn btn--block" type="button" id="wkAgain">Record another sale</button><button class="btn btn--block btn--ghost" type="button" data-go="today">Back to today</button>');
         var r = host.querySelector('.scr');
         r.querySelector('#wkAgain').addEventListener('click', function () { Router.go('walkin', { force: true }); });
         r.querySelector('#wkBill').addEventListener('click', function () {
           var map = itemMap();
-          sheet({ title: 'Bill on WhatsApp (demo)', html: '<p class="label s-demo-note">' + Icon('info', 16) + 'Demo: nothing is sent.</p><div class="s-billprev"><p class="row-title">' + esc(nursery().name) + '</p>' +
+          sheet({ title: 'Bill on WhatsApp', html: '<div class="s-billprev"><p class="row-title">' + esc(nursery().name) + '</p>' +
             o.lines.map(function (l) { var x = lineInfo(l, map); return '<p class="row-sub">' + l.qty + ' × ' + esc(x.name) + ' · ' + rupee(l.qty * l.price) + '</p>'; }).join('') +
-            '<p class="row-title num">Total ' + rupee(tot(o)) + '</p><p class="row-sub">Thank you for shopping with us.</p></div><button class="btn btn--block s-sheet-go" type="button" data-sheet-close>Close</button>' });
+            '<p class="row-title num">Total ' + rupee(tot(o)) + '</p><p class="row-sub">Thank you for shopping with us.</p></div><button class="btn btn--block s-sheet-go" type="button" data-sheet-close>' + Icon('chat', 20) + 'Send</button>' });
         });
       }
       var body =
         '<h2 class="t-display-l s-otitle s-pagetitle">Record a walk-in sale.</h2>' +
         '<p class="label s-youpay">' + ic('chart', 16) + 'Recording walk-in sales makes your insights cover your whole shop, not just app orders.</p>' +
         '<ul class="s-wlist">' + its.map(function (it) {
-          return '<li class="s-wrow' + (it.soldOut ? ' is-out' : '') + '"><img class="thumb thumb--lg" src="' + plantPhoto(it) + '" alt="' + esc(plantName(it)) + '" loading="lazy"><span class="row-main"><span class="row-title">' + esc(plantName(it)) + '</span><span class="row-sub">' + esc(it.size) + '</span><span class="srow-price num">' + rupee(it.price) + '</span></span>' +
+          return '<li class="s-wrow' + (it.soldOut ? ' is-out' : '') + '"><img class="thumb thumb--lg" src="' + plantPhoto(it) + '" alt="' + esc(plantName(it)) + '" loading="lazy"><span class="row-main"><span class="row-title">' + esc(plantName(it)) + '</span><span class="row-sub">' + esc(it.size) + ' · ' + unitsText(it) + '</span><span class="srow-price num">' + rupee(it.price) + '</span></span>' +
             (it.soldOut ? '<span class="label label--warn">Sold out</span>' :
               '<span class="stepper s-step" data-step="' + it.id + '"><button type="button" data-m="-1" aria-label="One less ' + esc(plantName(it)) + '">' + Icon('minus', 18) + '</button><span class="num" data-q aria-live="polite">0</span><button type="button" data-m="1" aria-label="One more ' + esc(plantName(it)) + '">' + Icon('plus', 18) + '</button></span>') + '</li>';
         }).join('') + '</ul>' +
@@ -818,7 +942,8 @@
         var id = s.getAttribute('data-step');
         s.addEventListener('click', function (e) {
           var b = e.target.closest('[data-m]'); if (!b) return;
-          qty[id] = Math.max(0, Math.min(99, (qty[id] || 0) + (+b.getAttribute('data-m'))));
+          var cap = (itemMap()[id] || {}).units || 99;
+          qty[id] = Math.max(0, Math.min(cap, (qty[id] || 0) + (+b.getAttribute('data-m'))));
           s.querySelector('[data-q]').textContent = qty[id]; paint();
         });
       });
@@ -829,7 +954,8 @@
         var lines = its.filter(function (it) { return qty[it.id]; }).map(function (it) { return { id: it.id, qty: qty[it.id], price: it.price }; });
         saved = { id: id, orderId: id, ref: 'W', n: nid(), source: 'walkin', lines: lines, count: t.count, sub: t.sum, fee: 0, discount: 0, pay: pay, area: null,
           placedAt: new Date().toISOString(), status: 'accepted', step: 3, report: null };
-        Bus.addOrder(saved); paintDone();
+        Bus.addOrder(saved); var gone = takeStock(lines); paintDone();
+        if (gone.length) setTimeout(function () { notify(gone.join(', ') + ' is now sold out.'); }, 1800);
         var sc = host.querySelector('.scr'); if (sc) { sc.setAttribute('tabindex', '-1'); sc.focus({ preventScroll: true }); }
         notify('Sale saved: ' + rupee(tot(saved)));
       });
@@ -852,12 +978,12 @@
     });
   }
   function helpSheet() {
-    sheet({ title: 'Help from Hariyali', html: '<p class="t-body-l">A person at Hariyali answers questions about orders, prices and the app. In the real product this is a call or a WhatsApp chat.</p>' +
-      '<p class="label s-demo-note">' + Icon('info', 16) + 'Demo: no call or message is made.</p><button class="btn btn--block s-sheet-go" type="button" data-sheet-close>Done</button>' });
+    sheet({ title: 'Help from Hariyali', html: '<p class="t-body-l">A person at Hariyali answers questions about orders, prices and the app, on a call or WhatsApp.</p>' +
+      '<button class="btn btn--block s-sheet-go" type="button" data-sheet-close>' + Icon('chat', 20) + 'Chat with Hariyali</button>' });
   }
   function resetSheet() {
-    var sh = sheet({ title: 'Reset the demo?', html: '<p class="t-body-l">This clears the demo orders, prices and offers in this browser, and starts again from sign in. Both apps are reset.</p>' +
-      '<button class="btn btn--block s-sheet-go" type="button" id="rsGo">Reset the demo</button><button class="btn btn--block btn--ghost" type="button" data-sheet-close>Keep going</button>' });
+    var sh = sheet({ title: 'Start over?', html: '<p class="t-body-l">This clears the orders, prices, photos and offers in this browser, and starts again from sign in. Both apps start over.</p>' +
+      '<button class="btn btn--block s-sheet-go" type="button" id="rsGo">Start over</button><button class="btn btn--block btn--ghost" type="button" data-sheet-close>Keep going</button>' });
     sh.el.querySelector('#rsGo').addEventListener('click', function () {
       Core.closeSheet(true); Core.reset(); Bus.reset();
       document.documentElement.setAttribute('data-reduce', 'false');
@@ -876,14 +1002,14 @@
       if (signedInGate(host)) return;
       var n = nursery(), hr = hours();
       var body =
-        '<div class="s-profile"><img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + ', demo photo"><div class="row-main"><p class="row-title">' + n.name + '</p><p class="row-sub">' + n.area + ' · demo nursery</p></div></div>' +
+        '<div class="s-profile"><img class="thumb thumb--lg ' + n.crop + '" src="' + n.photo + '" alt="' + n.name + '"><div class="row-main"><p class="row-title">' + n.name + '</p><p class="row-sub">' + n.area + '</p></div></div>' +
         '<ul class="s-links">' +
           '<li><button class="s-link" type="button" id="mrHours">' + Icon('clock', 22) + '<span class="row-main"><span class="row-title">Opening hours</span><span class="row-sub">' + hr.from + ' to ' + hr.to + '</span></span>' + Icon('chevron', 18) + '</button></li>' +
           '<li><button class="s-link" type="button" data-go="walkin">' + Icon('bag', 22) + '<span class="row-main"><span class="row-title">Record a walk-in sale</span></span>' + Icon('chevron', 18) + '</button></li>' +
-          '<li><button class="s-link" type="button" data-go="model">' + Icon('rupee', 22) + '<span class="row-main"><span class="row-title">How Hariyali earns</span><span class="row-sub">No commission on plant sales (proposed)</span></span>' + Icon('chevron', 18) + '</button></li></ul>' +
-        '<div class="section s-sect"><h2 class="section-title">Payouts</h2><div class="s-payout"><p class="s-payout-t">No commission. App sales reach your bank every Monday (proposed).</p>' +
+          '<li><button class="s-link" type="button" data-go="model">' + Icon('rupee', 22) + '<span class="row-main"><span class="row-title">How Hariyali earns</span><span class="row-sub">No commission on plant sales</span></span>' + Icon('chevron', 18) + '</button></li></ul>' +
+        '<div class="section s-sect"><h2 class="section-title">Payouts</h2><div class="s-payout"><p class="s-payout-t">No commission. App sales reach your bank every Monday.</p>' +
           '<ul class="s-paylist">' + payoutRows().map(function (r) { return '<li><span>' + r[0] + '</span><span class="num">' + rupee(r[1]) + '</span></li>'; }).join('') + '</ul>' +
-          '<p class="label s-sample">' + Icon('info', 16) + 'Sample data. Nothing is paid in this demo.</p></div></div>' +
+          '<p class="label s-sample">' + Icon('info', 16) + 'Sample data</p></div></div>' +
         '<div class="section s-sect"><h2 class="section-title" id="lgL">Language</h2><div class="s-radios" role="radiogroup" aria-labelledby="lgL">' +
           '<button class="s-opt" type="button" role="radio" aria-checked="true"><span class="s-radio" aria-hidden="true"></span><span class="row-main"><span class="row-title">English</span></span></button>' +
           '<button class="s-opt is-soon" type="button" role="radio" aria-checked="false" aria-disabled="true"><span class="s-radio" aria-hidden="true"></span><span class="row-main"><span class="row-title" lang="kn">ಕನ್ನಡ · Kannada</span><span class="row-sub">Coming. Needs a native speaker\'s check first.</span></span></button>' +
@@ -891,8 +1017,8 @@
         '<ul class="s-links s-links--end">' +
           '<li><button class="s-link" type="button" id="mrHelp">' + Icon('chat', 22) + '<span class="row-main"><span class="row-title">Help</span></span>' + Icon('chevron', 18) + '</button></li>' +
           '<li><a class="s-link" href="index.html" target="_blank" rel="noopener">' + Icon('user', 22) + '<span class="row-main"><span class="row-title">Open the buyer app</span><span class="row-sub">Opens in a new tab. Place an order to see it here.</span></span>' + ic('out', 18) + '</a></li>' +
-          '<li><button class="s-link" type="button" data-go="credits">' + Icon('info', 22) + '<span class="row-main"><span class="row-title">About this demo and credits</span></span>' + Icon('chevron', 18) + '</button></li>' +
-          '<li><button class="s-link" type="button" id="mrReset">' + Icon('refresh', 22) + '<span class="row-main"><span class="row-title">Reset the demo</span></span></button></li></ul>';
+          '<li><button class="s-link" type="button" data-go="credits">' + Icon('info', 22) + '<span class="row-main"><span class="row-title">About this prototype and credits</span></span>' + Icon('chevron', 18) + '</button></li>' +
+          '<li><button class="s-link" type="button" id="mrReset">' + Icon('refresh', 22) + '<span class="row-main"><span class="row-title">Start over</span></span></button></li></ul>';
       host.innerHTML = tabScreen('scr--more', 'more', 'More', 'Your shop, payouts and help.', body);
       var root = host.querySelector('.scr');
       root.querySelector('#mrHours').addEventListener('click', hoursSheet);
@@ -908,15 +1034,14 @@
       if (signedInGate(host)) return;
       var body =
         '<h2 class="t-display-xl s-model-h">No commission on plant sales.</h2>' +
-        '<p class="t-body-l s-lede">Hariyali recommends. The nursery decides. Everything below is proposed, to be tested with the first 3 to 5 nurseries.</p>' +
+        '<p class="t-body-l s-lede">Hariyali recommends. The nursery decides.</p>' +
         '<div class="section s-sect"><h2 class="section-title">Free for every nursery</h2><ul class="s-yes">' +
-          ['Your own shop, prices and stock', 'Orders from buyers nearby', 'Walk-in sale records', 'Your delivery rule and your offers'].map(function (t) { return '<li>' + Icon('check', 20) + '<span>' + t + '</span></li>'; }).join('') + '</ul></div>' +
+          ['Your own shop, prices, photos and stock', 'Orders from buyers nearby', 'Walk-in sale records', 'Your delivery rule and your offers', 'Ready-made seasonal offers'].map(function (t) { return '<li>' + Icon('check', 20) + '<span>' + t + '</span></li>'; }).join('') + '</ul></div>' +
         '<div class="section s-sect"><h2 class="section-title">Nurseries may pay for</h2><ul class="s-paidlist">' +
-          '<li><p class="row-title">Insights <span class="label">Proposed ₹499 a month, price to be tested</span></p><p class="row-sub">What buyers nearby look for, a season preview, a stock planner, your prices against the area.</p></li>' +
-          '<li><p class="row-title">Featured placement <span class="label">Proposed ₹299 for 7 days</span></p><p class="row-sub">Your shop at the top of the buyer list. Nothing is charged in this demo.</p></li></ul></div>' +
+          '<li><p class="row-title">Insights <span class="label">₹499 a month</span></p><p class="row-sub">What buyers nearby look for, a season preview, a stock planner, your prices against the area.</p></li>' +
+          '<li><p class="row-title">Featured placement <span class="label">₹299 for 7 days</span></p><p class="row-sub">Your shop at the top of the buyer list.</p></li></ul></div>' +
         '<div class="section s-sect"><h2 class="section-title">What Hariyali does not do</h2><ul class="s-yes s-no">' +
-          ['Take a cut of your plant price', 'Set your prices or your delivery fee', 'Deliver your plants for you'].map(function (t) { return '<li>' + Icon('cross', 20) + '<span>' + t + '</span></li>'; }).join('') + '</ul></div>' +
-        '<p class="label s-sample">' + Icon('info', 16) + 'Proposed, not final. Numbers are for testing.</p>';
+          ['Take a cut of your plant price', 'Set your prices or your delivery fee', 'Deliver your plants for you'].map(function (t) { return '<li>' + Icon('cross', 20) + '<span>' + t + '</span></li>'; }).join('') + '</ul></div>';
       host.innerHTML = subScreen('scr--model', 'more', 'How Hariyali earns', body, '<button class="btn btn--block" type="button" data-go="insights">See Insights</button>');
     }
   });
@@ -925,13 +1050,13 @@
   Router.register('credits', {
     tone: 'light', back: 'more',
     render: function (host) {
-      host.innerHTML = subScreen('scr--credits', 'more', 'About this demo',
-        '<h2 class="t-display-l s-otitle s-pagetitle">This is a demo.</h2>' +
+      host.innerHTML = subScreen('scr--credits', 'more', 'About this prototype',
+        '<h2 class="t-display-l s-otitle s-pagetitle">This is a prototype.</h2>' +
         '<ul class="about-light">' +
           '<li><span data-icon="leaf" data-size="20"></span><span>Hasiru Thota Nursery and everything about it are fictional.</span></li>' +
-          '<li><span data-icon="info" data-size="20"></span><span>Orders, numbers and payouts are sample data, plus what you do in this demo. No money, SMS, call or WhatsApp message is sent.</span></li>' +
+          '<li><span data-icon="info" data-size="20"></span><span>Orders, numbers and payouts are sample data, plus what you do here. No money, SMS, call or WhatsApp message is sent.</span></li>' +
           '<li><span data-icon="camera" data-size="20"></span><span>Nursery photos are of real nurseries, used for illustration. They are not Hariyali partners.</span></li>' +
-          '<li><span data-icon="rupee" data-size="20"></span><span>Prices for Hariyali\'s own plans are proposed and to be tested.</span></li></ul>' +
+          '<li><span data-icon="rupee" data-size="20"></span><span>Prices for Hariyali\'s own plans are still to be tested with the first nurseries.</span></li></ul>' +
         '<div class="section"><h2 class="section-title">Photo credits</h2><ul class="credits">' +
           D.credits.map(function (c) {
             return '<li><p class="row-title">' + c.title + '</p><p class="row-sub">By ' + c.author + '. ' + (c.licenseUrl ? '<a href="' + c.licenseUrl + '" target="_blank" rel="noopener">' + c.license + '</a>' : c.license) + '. <a href="' + c.source + '" target="_blank" rel="noopener">Source</a>' + (c.mod ? '. ' + c.mod.charAt(0).toUpperCase() + c.mod.slice(1) + '.' : '.') + '</p>' + (c.note ? '<p class="row-sub">' + c.note + '</p>' : '') + '</li>';

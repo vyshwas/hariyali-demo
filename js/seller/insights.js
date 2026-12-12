@@ -32,7 +32,7 @@
   function fmtDate(d) { return d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function sampleLabel(text) { return '<span class="label ins-sample">' + Icon('info', 16) + (text || 'Sample data') + '</span>'; }
-  function planTag() { return '<p class="label ins-plantag">' + Icon('star', 16) + 'Insights plan. Open in this demo.</p>'; }
+  function planTag() { return '<p class="label ins-plantag">' + Icon('star', 16) + 'Insights plan</p>'; }
   function trialOn() { try { return sessionStorage.getItem(TRIAL_KEY) === '1'; } catch (e) { return false; } }
 
   function liveOrders(days) {
@@ -115,15 +115,16 @@
       var row = { it: it, plant: it.plant, name: pname(it.plant) };
       if (samp == null) { row.sug = 'new'; row.reason = 'New plant, no sales history yet. Watch it for two weeks before you decide.'; row.rate = 0; row.left = null; row.weeks = null; return row; }
       var rate = (samp + liveUnits(it.id, 28)) / 4;
-      var left = it.soldOut ? 0 : H.stockLeft[it.id];
+      var left = it.soldOut ? 0 : (it.units != null ? it.units : H.stockLeft[it.id]);
       var weeks = rate ? left / rate : 99;
-      row.rate = rate; row.left = left; row.weeks = weeks;
+      var perWk = Math.max(1, Math.round(rate)), days = Math.floor(weeks * 7);
+      row.rate = rate; row.perWk = perWk; row.left = left; row.weeks = weeks; row.days = days;
+      row.oos = (H.oosDays28 || {})[it.id] || 0;
       var need = Math.max(0, Math.ceil(rate * 4 - left));
-      var r1 = rate.toFixed(rate % 1 ? 1 : 0);
-      if (left <= 0) { row.sug = 'more'; row.qty = need; row.reason = 'Sold out. It was selling about ' + r1 + ' a week, so buyers are going elsewhere. About ' + need + ' more would cover 4 weeks.'; }
-      else if (weeks < 2) { row.sug = 'more'; row.qty = need; row.reason = 'About ' + left + ' left and ' + r1 + ' sell a week, so it runs out in ' + weeks.toFixed(1) + ' weeks. About ' + need + ' more would cover 4 weeks.'; }
-      else if (weeks > 8) { row.sug = 'offer'; row.reason = left + ' left and only ' + r1 + ' sell a week: ' + Math.round(weeks) + ' weeks of stock. A small offer can move it while it still looks fresh.'; }
-      else { row.sug = 'hold'; row.reason = left + ' left and ' + r1 + ' sell a week: about ' + weeks.toFixed(1) + ' weeks of stock. Enough for now.'; }
+      if (left <= 0) { row.sug = 'more'; row.qty = need; row.reason = 'Out of stock. It sells about ' + perWk + ' a week, so buyers are going elsewhere. Order ' + need + ' to cover 4 weeks.'; }
+      else if (weeks < 2) { row.sug = 'more'; row.qty = need; row.reason = left + ' left and about ' + perWk + ' sell a week, so it runs out in ' + plural(Math.max(1, days), 'day', 'days') + '. Order ' + need + ' to cover 4 weeks.'; }
+      else if (weeks > 8) { row.sug = 'offer'; row.reason = left + ' left and only about ' + perWk + ' sell a week: more than ' + Math.floor(weeks) + ' weeks of supply. An offer can move it while it still looks fresh.'; }
+      else { row.sug = 'hold'; row.reason = left + ' left and about ' + perWk + ' sell a week: ' + plural(Math.floor(weeks), 'week', 'weeks') + ' of supply. Enough for now.'; }
       return row;
     });
     var rank = { more: 0, offer: 1, hold: 2, 'new': 3 };
@@ -198,7 +199,7 @@
       ['in-season', 'calendar', 'Coming up', 'Next 6 to 8 weeks, to plan stock', true],
       ['in-stock', 'layers', 'Stock planner', 'What to order, hold or put on offer', true],
       ['in-area', 'target', 'Your prices against the area', 'Median of nurseries within 3 km', true],
-      ['in-plan', 'star', 'Insights plans', 'Free and proposed paid plan', false]
+      ['in-plan', 'star', 'Insights plans', 'Free, and the paid plan', false]
     ].filter(function (r) { return r[0] !== skip; });
     return '<ul class="rows ins-nav">' + rows.map(function (r) {
       return '<li><button class="row ins-navrow" type="button" data-go="' + r[0] + '">' + '<span class="ins-navic">' + Icon(r[1], 22) + '</span>' +
@@ -225,7 +226,7 @@
       return '<button class="chip" type="button" aria-pressed="' + (period === k) + '" data-act="period" data-p="' + k + '" data-keep="p-' + k + '">' + H.periods[k].label + '</button>';
     }).join('') + '</div>';
 
-    var liveLine = '<p class="ins-live t-caption">' + Icon('info', 16) + '<span><strong>Sample data</strong> plus <strong class="num" data-live-count>' + st.liveCount + '</strong> ' + (st.liveCount === 1 ? 'order' : 'orders') + ' recorded in this demo. Place an order in the buyer app and these numbers move.</span></p>';
+    var liveLine = '<p class="ins-live t-caption">' + Icon('info', 16) + '<span><strong>Sample data</strong> plus <strong class="num" data-live-count>' + st.liveCount + '</strong> ' + (st.liveCount === 1 ? 'order' : 'orders') + ' recorded here. Place an order in the buyer app and these numbers move.</span></p>';
 
     /* What sells */
     var bars = '<ol class="ibars" aria-label="Plants by units sold">' + st.plants.map(function (p, i) {
@@ -362,25 +363,39 @@
   function stockView() {
     var rows = planner();
     var more = rows.filter(function (r) { return r.sug === 'more'; });
-    var lead = more.length ? plural(more.length, 'plant', 'plants') + ' could run out within 2 weeks: ' + more.map(function (r) { return itemLabel(r.it); }).join(', ') + '.' : 'No plant is about to run out. Your stock looks steady.';
+    var lead = more.length ? plural(more.length, 'item', 'items') + ' could run out within 2 weeks: ' + more.map(function (r) { return itemLabel(r.it); }).join(', ') + '.' : 'Nothing is about to run out. Your stock looks steady.';
+    var known = rows.filter(function (r) { return r.weeks != null; });
+    var oosNow = known.filter(function (r) { return r.left <= 0; }).length;
+    var oosDays = known.reduce(function (a, r) { return a + r.oos; }, 0);
+    var low = known.filter(function (r) { return r.left > 0 && r.weeks < 2; }).length;
+    var metrics = '<dl class="stk-kpis">' +
+      '<div><dt>Out of stock now</dt><dd class="num">' + oosNow + '</dd><dd class="row-sub">of ' + plural(known.length, 'item', 'items') + '</dd></div>' +
+      '<div><dt>Under 2 weeks of supply</dt><dd class="num">' + low + '</dd><dd class="row-sub">' + (low === 1 ? 'item to reorder' : 'items to reorder') + '</dd></div>' +
+      '<div><dt>Out-of-stock days</dt><dd class="num">' + oosDays + '</dd><dd class="row-sub">across all items, last 28 days</dd></div></dl>' +
+      '<p class="row-sub ins-note"><b>Weeks of supply (WOS)</b>: how long what you have lasts at the current selling speed. <b>Out of stock (OOS)</b>: days an item could not be sold.</p>';
     var list = '<ol class="stk-list">' + rows.map(function (r) {
       var it = r.it, pl = D.plants[it.plant], sg = SUG[r.sug];
       var act = '';
-      if (r.sug === 'offer') act = draftBtn({ title: pname(it.plant) + ' offer', kind: 'percent', value: 15, min: 0, items: [it.id] }, 'Run an offer');
-      else if (r.sug === 'more' && !it.soldOut) act = '<button class="btn btn--small btn--ghost ins-btn" type="button" data-act="soldout" data-id="' + it.id + '" data-keep="so-' + it.id + '">Mark sold out</button>';
-      else if (it.soldOut) act = '<button class="btn btn--small btn--ghost ins-btn" type="button" data-act="instock" data-id="' + it.id + '" data-keep="so-' + it.id + '">Mark back in stock</button>';
-      var wk = r.weeks == null ? '' : '<div class="stk-wk"><span class="num stk-big">' + (r.left <= 0 ? '0' : (r.weeks >= 10 ? '10+' : r.weeks.toFixed(1))) + '</span><span class="row-sub">weeks left</span></div>';
+      if (it.soldOut) act = '<button class="btn btn--small btn--ghost ins-btn" type="button" data-act="instock" data-id="' + it.id + '" data-keep="so-' + it.id + '">Mark back in stock</button>';
+      else {
+        act = draftBtn({ title: pname(it.plant) + ': 15% off', kind: 'percent', value: 15, min: 100, items: [it.id] }, r.sug === 'offer' ? 'Put on offer' : 'Offer', r.sug === 'offer' ? '' : 'ins-btn--quiet');
+        if (r.sug === 'more') act = '<button class="btn btn--small btn--ghost ins-btn" type="button" data-act="soldout" data-id="' + it.id + '" data-keep="so-' + it.id + '">Mark sold out</button>' + act;
+      }
+      /* Weeks of supply (WOS): whole weeks; under one week it shows days, so there are no decimals. */
+      var wosN = r.weeks == null ? '' : (r.left <= 0 ? '0' : (r.weeks >= 10 ? '10+' : (r.weeks < 1 ? String(Math.max(1, r.days)) : String(Math.floor(r.weeks)))));
+      var wosU = r.left > 0 && r.weeks < 1 ? (r.days === 1 ? 'day of supply' : 'days of supply') : (wosN === '1' ? 'week of supply' : 'weeks of supply');
+      var wk = r.weeks == null ? '' : '<div class="stk-wk"><span class="num stk-big">' + wosN + '</span><span class="row-sub">' + wosU + '</span></div>';
       return '<li class="stk">' +
         '<div class="stk-head"><img class="thumb thumb--lg" src="' + (pl ? pl.photo : '') + '" alt="' + esc(pname(it.plant)) + '">' +
         '<div class="row-main"><span class="row-title">' + pname(it.plant) + '</span><span class="row-sub">' + esc(it.size) + ' · ' + rupee(it.price) + '</span></div>' + wk + '</div>' +
         '<p class="stk-sug stk-sug--' + r.sug + '">' + Icon(sg[0], 18) + '<strong>' + sg[1] + '</strong></p>' +
-        (r.rate ? '<p class="row-sub stk-facts"><span class="num">' + r.rate.toFixed(r.rate % 1 ? 1 : 0) + '</span> sold a week · <span class="num">' + r.left + '</span> left</p>' : '') +
+        (r.rate ? '<p class="row-sub stk-facts"><span class="num">' + r.perWk + '</span> sold a week · <span class="num">' + r.left + '</span> in stock · out of stock <span class="num">' + r.oos + '</span> of the last 28 days</p>' : '') +
         '<p class="stk-why">' + r.reason + '</p>' + (act ? '<div class="ins-act">' + act + '</div>' : '') + '</li>';
     }).join('') + '</ol>';
-    var html = head('Stock planner', 'Plant by plant: how fast it sells, how much is left, and what to do about it.', true) +
-      '<p class="ins-scope t-caption">' + sampleLabel('Sample data') + '<span>Stock counts and sales speed are samples. Sales speed also counts orders placed in this demo.</span></p>' +
-      sec('This week', false, lead, '', '', 'ins-h-week') +
-      '<section class="ins-sec" aria-labelledby="ins-h-stk"><h2 class="ins-kicker t-caption" id="ins-h-stk">Every plant</h2>' + list + '</section>';
+    var html = head('Stock planner', 'Item by item: how fast it sells, how long your stock lasts, and what to do about it.', true) +
+      '<p class="ins-scope t-caption">' + sampleLabel('Sample data') + '<span>Sales history is a sample. Stock counts are the ones in your shop, and orders placed here count too.</span></p>' +
+      sec('This week', false, lead, metrics, '', 'ins-h-week') +
+      '<section class="ins-sec" aria-labelledby="ins-h-stk"><h2 class="ins-kicker t-caption" id="ins-h-stk">Every item</h2>' + list + '</section>';
     return { html: html };
   }
   register('in-stock', {
@@ -399,7 +414,7 @@
   function areaView() {
     var A = H.area, size = areaSmall ? A.smallDemoSize : A.groupSize;
     var ok = size >= A.minGroup;
-    var demoSw = '<div class="chip-row ins-demo"><button class="chip" type="button" aria-pressed="' + areaSmall + '" data-act="small" data-keep="small">' + (areaSmall ? 'Demo: back to an area with ' + A.groupSize + ' nurseries' : 'Demo: show an area with only ' + A.smallDemoSize + ' nurseries') + '</button></div>';
+    var demoSw = '<div class="chip-row ins-demo"><button class="chip" type="button" aria-pressed="' + areaSmall + '" data-act="small" data-keep="small">' + (areaSmall ? 'Back to an area with ' + A.groupSize + ' nurseries' : 'See an area with only ' + A.smallDemoSize + ' nurseries') + '</button></div>';
     var rule = '<p class="row-sub ins-note">Area prices show only when at least ' + A.minGroup + ' nurseries are in the group, so nobody can work out what one shop charges.</p>';
     var html = head('Your prices against the area', 'The middle price among nurseries within ' + A.radiusKm + ' km, with names hidden.', true);
     if (!ok) {
@@ -451,21 +466,20 @@
     var Pl = H.plan, on = trialOn();
     var free = '<ul class="plan-list">' + Pl.free.map(function (t) { return '<li>' + Icon('check', 18) + '<span>' + t + '</span></li>'; }).join('') + '</ul>';
     var paid = '<ul class="plan-list">' + Pl.paid.map(function (p) {
-      return '<li>' + Icon('check', 18) + '<span class="plan-item"><span>' + p.label + '</span><button class="link-btn plan-open" type="button" data-go="' + p.id + '">Open (demo)</button></span></li>';
+      return '<li>' + Icon('check', 18) + '<span class="plan-item"><span>' + p.label + '</span><button class="link-btn plan-open" type="button" data-go="' + p.id + '">Open</button></span></li>';
     }).join('') + '</ul>';
     var cta = on
-      ? '<p class="plan-on" role="status">' + Icon('check', 18) + 'Free trial is on: ' + Pl.trialDays + ' days left (demo). Nothing is charged.</p>'
-      : '<button class="btn btn--block" type="button" data-act="trial" data-keep="trial">Try free for ' + Pl.trialDays + ' days (demo)</button>';
+      ? '<p class="plan-on" role="status">' + Icon('check', 18) + 'Free trial is on: ' + Pl.trialDays + ' days left. Nothing is charged until it ends.</p>'
+      : '<button class="btn btn--block" type="button" data-act="trial" data-keep="trial">Try free for ' + Pl.trialDays + ' days</button>';
     var html = head('Insights plans', 'You never pay commission on plant sales. Insights is something nurseries may choose to pay for.', false) +
       '<section class="ins-sec plan" aria-labelledby="ins-h-free"><div class="ins-kick"><h2 class="ins-kicker t-caption" id="ins-h-free">Free</h2></div>' +
       '<p class="ins-lead">Know your own shop.</p>' + '<p class="plan-price"><span class="num plan-big">₹0</span></p>' + free +
       '<div class="ins-act">' + goBtn('insights', 'Open my summary') + '</div></section>' +
-      '<section class="ins-sec plan plan--paid" aria-labelledby="ins-h-paid"><div class="ins-kick"><h2 class="ins-kicker t-caption" id="ins-h-paid">Insights</h2><span class="label ins-prop">' + Icon('info', 16) + 'Proposed price</span></div>' +
+      '<section class="ins-sec plan plan--paid" aria-labelledby="ins-h-paid"><div class="ins-kick"><h2 class="ins-kicker t-caption" id="ins-h-paid">Insights</h2></div>' +
       '<p class="ins-lead">See your area, not only your shop.</p>' +
       '<p class="plan-price"><span class="num plan-big">' + rupee(Pl.price) + '</span><span class="plan-per">a month</span></p>' +
-      '<p class="row-sub">Proposed ' + rupee(Pl.price) + ' a month. The price is to be tested with the first 3 to 5 nurseries. Nothing is charged in this demo.</p>' +
-      '<p class="plan-incl t-caption">Everything in Free, and</p>' + paid + '<div class="ins-act">' + cta + '</div></section>' +
-      '<p class="row-sub ins-note">The screens marked Insights plan open in this demo so you can see what they would show.</p>';
+
+      '<p class="plan-incl t-caption">Everything in Free, and</p>' + paid + '<div class="ins-act">' + cta + '</div></section>';
     return { html: html };
   }
   register('in-plan', {
@@ -473,7 +487,7 @@
     act: function (a, el, repaint) {
       if (a === 'trial') {
         try { sessionStorage.setItem(TRIAL_KEY, '1'); } catch (e) { /* private mode */ }
-        Core.toast('Free trial started for ' + H.plan.trialDays + ' days (demo). Nothing is charged.');
+        Core.toast('Free trial started for ' + H.plan.trialDays + ' days. Nothing is charged until it ends.');
         repaint();
         var st = document.querySelector('.plan-on'); if (st) { st.setAttribute('tabindex', '-1'); st.focus(); }
       }

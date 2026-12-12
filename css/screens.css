@@ -31,6 +31,7 @@
   font-size: var(--fs-caption); font-weight: 600; color: var(--granite); background: transparent; border: 1px solid var(--mist); view-transition-name: demo-mark;
 }
 .demo-mark:hover { color: var(--ink); }
+.demo-mark--icon { width: var(--tap); padding: 0; justify-content: center; border-radius: 50%; }
 .demo-mark-icon { display: inline-flex; }
 .app[data-tone="dark"] .demo-mark { color: var(--fog); background: color-mix(in srgb, var(--canopy) 55%, transparent); }
 .app[data-tone="dark"] .demo-mark:hover { color: var(--paper); }
