@@ -288,6 +288,72 @@
       '</div></section>';
   }
   /* A placed order that is still on its way: a way back to it (and to the nursery's contact buttons). */
+  var NUDGE_ART = '<svg class="nudge-art" viewBox="0 0 132 96" aria-hidden="true" focusable="false">' +'<circle class="ha-ring" cx="74" cy="52" r="40"/><circle class="ha-ring2" cx="74" cy="52" r="26"/>' +'<path class="ha-leaf" d="M30 62c-2-16 0-30 6-40 3 12 2 26-2 40z"/><path class="ha-leaf2" d="M36 62c2-13 7-23 15-29-1 11-6 21-12 29z"/><path class="ha-leaf2" d="M28 62c-5-10-6-19-4-27 5 7 7 16 7 27z"/>' +'<path class="ha-terra" d="M20 60h30l-4 26H24z"/><rect class="ha-terra-rim" x="18" y="58" width="34" height="6" rx="2"/>' +'<circle class="ha-leaf" cx="78" cy="40" r="10"/><circle class="ha-leaf2" cx="66" cy="48" r="9"/><circle class="ha-leaf2" cx="90" cy="49" r="9"/><circle class="ha-leaf" cx="79" cy="55" r="8"/>' +'<path class="ha-ivory" d="M62 62h34l-4 26H66z"/>' +'<path class="ha-leaf2" d="M112 70c-6-6-8-12-7-18 5 4 8 10 7 18zM114 70c1-8 5-13 11-15-1 6-5 11-11 15z"/>' +'<path class="ha-char" d="M104 68h20l-3 18h-14z"/>' +'<path class="ha-pin" d="M78 4c-6 0-10 4-10 10 0 7 10 16 10 16s10-9 10-16c0-6-4-10-10-10z"/><circle class="ha-pin-dot" cx="78" cy="14" r="3.5"/>' +'</svg>' + '';
+
+  /* The nudge on top of home: one reason to act now, picked in this order:
+     1. a nursery's basket in the cart is close to free delivery, 2. an offer a nursery nearby runs,
+     3. the next season (Christmas, New Year...) within 3 weeks. Nothing to say: no nudge. */
+  function nudgeData(near) {
+    var cart = cartByNursery();
+    for (var i = 0; i < cart.length; i++) {
+      var g = cart[i], r = g.n.rule;
+      if (r.type === 'threshold' && g.n.km <= r.radius && g.sub < r.min && r.min - g.sub <= 600)
+        return { tag: 'Almost free delivery', t: 'Add ' + rupee(r.min - g.sub) + ' more for free delivery', s: 'From ' + g.n.name + '. You save the ' + rupee(r.fee) + ' fee.', cta: 'Open the shop', act: 'shop:' + g.n.id };
+    }
+    var off = near.filter(function (n) { return !nurseryOff(n) && D.promos(n.id).length; })[0];
+    if (off) return { tag: 'Offer near you', t: promoText(D.promos(off.id)[0]), s: 'At ' + off.name + ', ' + off.km + ' km away. The nursery runs this offer.', cta: 'See the shop', act: 'shop:' + off.id };
+    /* Shown from 3 weeks before buying starts until the day itself; the count is to the day (Christmas = 25 Dec). */
+    var next = (D.seasons || []).map(function (x) { return { x: x, s: D.daysTo(x.from), d: x.on ? D.daysTo(x.on) : null }; })
+      .filter(function (r) { return r.s <= 21 && (r.d === null ? r.s >= -7 : r.d >= 0); }).sort(function (a, b) { return a.s - b.s; })[0];
+    if (next) {
+      var pick = next.x.plants || next.x.pick || [];
+      var from = null;
+      near.forEach(function (n) { n.items.forEach(function (it) { if (pick.indexOf(it.plant) >= 0 && !it.soldOut && (from === null || it.price < from)) from = it.price; }); });
+      var when = next.d === null ? (next.s <= 0 ? ' · on now' : ' · in ' + next.s + (next.s === 1 ? ' day' : ' days')) : (next.d === 0 ? ' · today' : ' · in ' + next.d + (next.d === 1 ? ' day' : ' days'));
+      return { tag: next.x.name + when, t: next.x.buyer,
+        s: from ? 'From ' + rupee(from) + ' at nurseries near you.' : 'At nurseries near you.', cta: next.x.cta, act: 'season:' + next.x.id };
+    }
+    return null;
+  }
+  function nudgeHtml(near) {
+    var d = nudgeData(near);
+    if (!d) return '';
+    return '<section class="nudge" aria-labelledby="nudgeT">' +
+      '<div class="nudge-txt"><p class="nudge-tag">' + d.tag + '</p><h1 class="nudge-t" id="nudgeT">' + d.t + '</h1><p class="nudge-s">' + d.s + '</p>' +
+      '<button class="nudge-go" type="button" data-nudge="' + d.act + '">' + d.cta + Icon('arrow-right', 16) + '</button></div>' +
+      NUDGE_ART + '</section>';
+  }
+  function cartByNursery() {
+    var by = {};
+    Object.keys(S.cart || {}).forEach(function (id) {
+      var it = D.itemById ? D.itemById(id) : null; if (!it) return;
+      var n = D.nurseryById(it.n || id.split('-')[0]); if (!n) return;
+      by[n.id] = by[n.id] || { n: n, sub: 0 }; by[n.id].sub += it.price * S.cart[id];
+    });
+    return Object.keys(by).map(function (k) { return by[k]; });
+  }
+  function distSheet(root, setDist, countFor) {
+    var v = distM();
+    var sh = Core.openSheet({ title: 'How far should nurseries be?', cls: 'sheet--dist', html:
+      '<div class="dist" role="group" aria-labelledby="distL">' +
+        '<div class="dist-top"><span class="dist-l" id="distL">Distance</span><output class="dist-v num" id="distV" for="distIn">Within ' + distText(v) + '</output></div>' +
+        '<input class="dist-in" id="distIn" type="range" min="' + DIST_MIN + '" max="' + DIST_MAX + '" step="100" value="' + v + '" aria-label="Show nurseries within this distance" aria-valuetext="Within ' + distText(v) + '">' +
+        '<div class="dist-ends" aria-hidden="true"><span>100 m</span><span>2 km</span></div>' +
+      '</div>' +
+      '<p class="row-sub dist-note">Nurseries farther away still show below the list if they deliver 5 km or more.</p>' +
+      '<button class="btn btn--block dist-go" type="button" id="distGo"></button>', focus: '#distIn' });
+    var el = sh && sh.el ? sh.el : document.querySelector('.sheet');
+    var dIn = el.querySelector('#distIn'), dV = el.querySelector('#distV'), go = el.querySelector('#distGo');
+    function paint(val) {
+      dV.textContent = 'Within ' + distText(val); dIn.setAttribute('aria-valuetext', 'Within ' + distText(val));
+      dIn.style.setProperty('--fill', ((val - DIST_MIN) / (DIST_MAX - DIST_MIN) * 100).toFixed(1) + '%');
+      var c = countFor(val); go.textContent = c ? 'Show ' + c + (c === 1 ? ' nursery' : ' nurseries') : 'Show nurseries farther away';
+    }
+    paint(v);
+    dIn.addEventListener('input', function () { paint(+dIn.value); setDist(+dIn.value, true); });
+    go.addEventListener('click', function () { Core.closeSheet(); });
+  }
+
   function liveOrderChip() {
     var o = S.lastOrder;
     if (!o || !o.parts) return '';
@@ -312,12 +378,7 @@
         '</header>' +
         '<div class="scr-body home-body" id="homeBody">' +
           liveOrderChip() +
-          '<section class="hero" aria-labelledby="heroT">' +
-            '<div class="hero-txt"><p class="hero-tag num" id="heroTag">Nearby · ' + distText(dm) + '</p>' +
-            '<h1 class="hero-t" id="heroT">Nurseries around you</h1>' +
-            '<p class="hero-s" id="heroS"></p></div>' +
-            '<svg class="hero-art" viewBox="0 0 132 96" aria-hidden="true" focusable="false">' +'<circle class="ha-ring" cx="74" cy="52" r="40"/><circle class="ha-ring2" cx="74" cy="52" r="26"/>' +'<path class="ha-leaf" d="M30 62c-2-16 0-30 6-40 3 12 2 26-2 40z"/><path class="ha-leaf2" d="M36 62c2-13 7-23 15-29-1 11-6 21-12 29z"/><path class="ha-leaf2" d="M28 62c-5-10-6-19-4-27 5 7 7 16 7 27z"/>' +'<path class="ha-terra" d="M20 60h30l-4 26H24z"/><rect class="ha-terra-rim" x="18" y="58" width="34" height="6" rx="2"/>' +'<circle class="ha-leaf" cx="78" cy="40" r="10"/><circle class="ha-leaf2" cx="66" cy="48" r="9"/><circle class="ha-leaf2" cx="90" cy="49" r="9"/><circle class="ha-leaf" cx="79" cy="55" r="8"/>' +'<path class="ha-ivory" d="M62 62h34l-4 26H66z"/>' +'<path class="ha-leaf2" d="M112 70c-6-6-8-12-7-18 5 4 8 10 7 18zM114 70c1-8 5-13 11-15-1 6-5 11-11 15z"/>' +'<path class="ha-char" d="M104 68h20l-3 18h-14z"/>' +'<path class="ha-pin" d="M78 4c-6 0-10 4-10 10 0 7 10 16 10 16s10-9 10-16c0-6-4-10-10-10z"/><circle class="ha-pin-dot" cx="78" cy="14" r="3.5"/>' +'</svg>' +
-          '</section>' +
+          '<div id="nudgeSlot"></div>' +
           '<form class="search" id="searchForm" role="search">' +
             '<label class="sr-only" for="q">Search plants, pots or soil</label>' +
             '<span class="search-ic">' + Icon('search', 20) + '</span>' +
@@ -328,16 +389,12 @@
           '<ul class="shortcuts">' + D.shortcuts.map(function (s) {
             return '<li><button class="sc" type="button" data-sc="' + s.id + '"><img src="' + s.photo + '" alt="' + s.name + ' example plant" loading="lazy"><span>' + s.name + '</span></button></li>';
           }).join('') + '</ul>' +
-          '<div class="dist" role="group" aria-labelledby="distL">' +
-            '<div class="dist-top"><span class="dist-l" id="distL">Distance</span><output class="dist-v num" id="distV" for="distIn">Within ' + distText(dm) + '</output></div>' +
-            '<input class="dist-in" id="distIn" type="range" min="' + DIST_MIN + '" max="' + DIST_MAX + '" step="100" value="' + dm + '" aria-label="Show nurseries within this distance" aria-valuetext="Within ' + distText(dm) + '">' +
-            '<div class="dist-ends" aria-hidden="true"><span>100 m</span><span>2 km</span></div>' +
-          '</div>' +
-          '<div class="filters" role="group" aria-label="Filter nurseries">' + FILTERS.map(function (f) {
+          '<div class="filters" role="group" aria-label="Filter nurseries">' +
+            '<button class="fchip fchip--dist" type="button" id="distF" aria-haspopup="dialog">' + Icon('pin', 14) + '<span class="num" id="distFV">Within ' + distText(dm) + '</span>' + Icon('chevron-down', 14) + '</button>' + FILTERS.map(function (f) {
             var p = on.indexOf(f[0]) >= 0;
             return '<button class="fchip" type="button" data-f="' + f[0] + '" aria-pressed="' + p + '">' + f[1] + (p ? Icon('close', 14) : '') + '</button>';
           }).join('') + '</div>' +
-          '<h2 class="home-h home-count" id="homeCount" aria-live="polite"></h2>' +
+          '<div class="list-head"><div><h2 class="home-h home-count" id="homeCount" aria-live="polite"></h2><p class="list-sub" id="homeSub"></p></div></div>' +
           '<div id="nlist"></div>' +
           '<button class="biz-card" type="button" data-go="welcome">' +
             '<span><span class="row-title">Set up a space</span><span class="row-sub">A café, clinic or office: plants chosen for the space, and cared for after.</span></span>' +
@@ -358,9 +415,10 @@
         var openN = near.filter(function (n) { return !n.closed; }).length;
         var offN = near.filter(function (n) { return D.promos(n.id).length; }).length;
         var itemN = near.reduce(function (s, n) { return s + (n.menu || []).filter(function (it) { return !it.soldOut; }).length; }, 0);
-        root.querySelector('#heroS').textContent = near.length + (near.length === 1 ? ' nursery' : ' nurseries') + (offN ? ' · ' + offN + (offN === 1 ? ' offer' : ' offers') : '') + ' · ' + itemN + ' items';
+        root.querySelector('#homeSub').textContent = near.length ? 'Within ' + distText(distM()) + ' · ' + itemN + ' items' + (offN ? ' · ' + offN + (offN === 1 ? ' offer' : ' offers') : '') : '';
+        root.querySelector('#nudgeSlot').innerHTML = nudgeHtml(near);
         root.querySelector('#homeCount').textContent = near.length ?
-          openN + (openN === 1 ? ' nursery' : ' nurseries') + ' within ' + distText(distM()) + (openN === 1 ? ' delivers' : ' deliver') + ' to ' + L.area :
+          openN + (openN === 1 ? ' nursery delivers' : ' nurseries deliver') + ' to ' + L.area :
           'No nursery within ' + distText(distM());
         var cards = near.map(function (n) { return nurseryCard(n, false); });
         var html = '<div class="nlist">' + cards.slice(0, 2).join('') + '</div>' + discoverHtml() +
@@ -372,16 +430,16 @@
         Core.hydrateIcons(root);
       }
       paintList(); paintBar(root);
-      var dIn = root.querySelector('#distIn'), dV = root.querySelector('#distV');
       function setDist(v, repaint) {
         S.distM = v; Core.save();
-        dIn.value = v; dV.textContent = 'Within ' + distText(v); dIn.setAttribute('aria-valuetext', 'Within ' + distText(v));
-        dIn.style.setProperty('--fill', ((v - DIST_MIN) / (DIST_MAX - DIST_MIN) * 100).toFixed(1) + '%');
-        root.querySelector('#distChipV').textContent = distText(v); root.querySelector('#heroTag').textContent = 'Nearby · ' + distText(v);
+        root.querySelector('#distChipV').textContent = distText(v); root.querySelector('#distFV').textContent = 'Within ' + distText(v);
         if (repaint) paintList();
       }
+      function countFor(v) {
+        var act = S.homeFilters || [];
+        return D.nurseriesM.filter(function (n) { return delivers(n) && n.km <= v / 1000 && !n.closed && FILTERS.every(function (f) { return act.indexOf(f[0]) < 0 || f[2](n); }); }).length;
+      }
       setDist(dm, false);
-      dIn.addEventListener('input', function () { setDist(+dIn.value, true); });
       root.addEventListener('click', function (e) {
         var fav = e.target.closest('[data-fav]');
         if (fav) {
@@ -391,7 +449,15 @@
           S.favs = f; Core.save(); fav.setAttribute('aria-pressed', i < 0);
           return;
         }
-        if (e.target.closest('#distChip')) { root.querySelector('.dist').scrollIntoView({ behavior: Core.reduced && Core.reduced() ? 'auto' : 'smooth', block: 'center' }); dIn.focus({ preventScroll: true }); return; }
+        if (e.target.closest('#distChip') || e.target.closest('#distF')) { distSheet(root, setDist, countFor); return; }
+        var ng = e.target.closest('[data-nudge]');
+        if (ng) {
+          var a2 = ng.getAttribute('data-nudge').split(':');
+          if (a2[0] === 'shop') { S.shop = a2[1]; Core.save(); Router.go('shop', { force: true }); return; }
+          var x = (D.seasons || []).filter(function (y) { return y.id === a2[1]; })[0];
+          if (x) { S.search = { label: x.name + ' picks', preset: { plants: x.plants || x.pick } }; Core.save(); Router.go('results', { force: true }); }
+          return;
+        }
         var sh = e.target.closest('[data-shop]');
         if (sh) { e.preventDefault(); S.shop = sh.getAttribute('data-shop'); Core.save(); Router.go('shop', { force: true }); return; }
         var fc = e.target.closest('[data-f]');

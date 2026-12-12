@@ -151,6 +151,28 @@
      that Google Sheet. Empty by default, so nothing leaves the browser. See docs/GOOGLE-SHEET.md. */
   D.sheetUrl = '';
 
+  /* Seasons: the nursery app drafts an offer from each; the buyer app shows the next one as the nudge on home.
+     from: [month 0-11, day] when buying starts; on: the day itself. plants: null means the whole shop. */
+  D.seasons = [
+    { id: 'xmas', name: 'Christmas', from: [11, 18], on: [11, 25], why: 'Peace lilies and aglaonema are bought as gifts this week.', title: 'Christmas: 10% off above ₹600', kind: 'percent', value: 10, min: 600, plants: ['peacelily', 'aglaonema'],
+      buyer: 'A plant is a gift that lasts past the season.', cta: 'See gift plants' },
+    { id: 'newyear', name: 'New Year', from: [11, 28], on: [0, 1], why: 'People refresh their homes for the new year.', title: 'New Year: free delivery above ₹800', kind: 'freeDelivery', value: 0, min: 800, plants: null,
+      buyer: 'Start the year with something green on your desk.', cta: 'See easy plants', pick: ['snake', 'zz', 'pothos'] },
+    { id: 'sankranti', name: 'Sankranti', from: [0, 10], on: [0, 14], why: 'Homes are cleaned and decorated for the festival.', title: 'Sankranti: ₹75 off above ₹750', kind: 'flat', value: 75, min: 750, plants: null,
+      buyer: 'Fresh plants for a freshly cleaned home.', cta: 'See plants', pick: ['pothos', 'aglaonema', 'peacelily'] },
+    { id: 'valentine', name: 'Valentine\'s Day', from: [1, 7], on: [1, 14], why: 'A flowering plant is a gift that lasts.', title: 'Valentine\'s: 15% off flowering plants', kind: 'percent', value: 15, min: 300, plants: ['peacelily'],
+      buyer: 'Flowers wilt in a week. A peace lily keeps flowering.', cta: 'See flowering plants' },
+    { id: 'summer', name: 'Summer', from: [2, 15], why: 'Hot months: buyers look for plants that need little water.', title: 'Summer: 10% off easy-care plants', kind: 'percent', value: 10, min: 400, plants: ['snake', 'zz'],
+      buyer: 'Hot months ahead. These need water once in two weeks.', cta: 'See low-water plants' }
+  ];
+  /* Days until a season starts; one that started up to a week ago counts as on now (0 or less). */
+  D.daysTo = function (md) {
+    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var d = new Date(now.getFullYear(), md[0], md[1]);
+    if ((d - today) / 86400000 < -7) d.setFullYear(d.getFullYear() + 1);
+    return Math.round((d - today) / 86400000);
+  };
+
   D.promos = function (nid) { try { return window.Bus ? window.Bus.activePromos(nid) : []; } catch (e) { return []; } };
 
   /* The photo a buyer sees for an item: the nursery's own upload when it has one, else the catalogue photo. */

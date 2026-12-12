@@ -25,7 +25,7 @@
 
   function search() {
     var s = S.search || { label: 'your answers', preset: S.finder || {} };
-    var pre = s.preset || {}, crit = criteria(pre), tm = pre.q ? textMatch(pre.q) : null;
+    var pre = s.preset || {}, crit = criteria(pre), tm = pre.q ? textMatch(pre.q) : null, only = pre.plants || null;
     var total = crit.length;
     /* Nurseries that don't deliver here are left out. Planters and soil only show up in a typed search. */
     var rows = D.nurseriesM.filter(function (n) { return M().delivers(n); }).map(function (n) {
@@ -34,7 +34,7 @@
         if (!t) return { it: it, score: 0, ok: tm(it) && !total };
         var score = crit.reduce(function (s2, f) { return s2 + (f(it, t) ? 1 : 0); }, 0);
         return { it: it, score: score, ok: tm ? tm(it) : true };
-      }).filter(function (h) { return h.ok && !h.it.soldOut && (total === 0 || h.score >= Math.max(1, total - 1)); });   // sold-out plants are left out of results
+      }).filter(function (h) { return h.ok && !h.it.soldOut && (!only || only.indexOf(h.it.plant) >= 0) && (total === 0 || h.score >= Math.max(1, total - 1)); });   // sold-out plants are left out of results
       hits.sort(function (a, b) { return b.score - a.score || a.it.price - b.it.price; });
       var best = hits.length ? hits[0].score : -1;
       return { n: n, hits: hits, best: best };

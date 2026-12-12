@@ -744,20 +744,11 @@
     sh.el.querySelector('#ftGo').addEventListener('click', function () { S.featured = true; Core.save(); closeSheet(); notify('Your shop is featured for 7 days.'); refreshNow(); });
   }
   /* Ready-made offers for the coming season. Hariyali drafts them; the nursery reviews and starts them. */
-  var SEASONS = [
-    { id: 'xmas', name: 'Christmas', from: [11, 18], why: 'Peace lilies and aglaonema are bought as gifts this week.', title: 'Christmas: 10% off above ₹600', kind: 'percent', value: 10, min: 600, plants: ['peacelily', 'aglaonema'] },
-    { id: 'newyear', name: 'New Year', from: [11, 28], why: 'People refresh their homes for the new year.', title: 'New Year: free delivery above ₹800', kind: 'freeDelivery', value: 0, min: 800, plants: null },
-    { id: 'sankranti', name: 'Sankranti', from: [0, 10], why: 'Homes are cleaned and decorated for the festival.', title: 'Sankranti: ₹75 off above ₹750', kind: 'flat', value: 75, min: 750, plants: null },
-    { id: 'valentine', name: 'Valentine\'s Day', from: [1, 7], why: 'A flowering plant is a gift that lasts.', title: 'Valentine\'s: 15% off flowering plants', kind: 'percent', value: 15, min: 300, plants: ['peacelily'] },
-    { id: 'summer', name: 'Summer', from: [2, 15], why: 'Hot months: buyers look for plants that need little water.', title: 'Summer: 10% off easy-care plants', kind: 'percent', value: 10, min: 400, plants: ['snake', 'zz'] }
-  ];
+  var SEASONS = D.seasons;
+
   /* Days until a season starts; a season that started up to a week ago counts as on now. */
-  function daysTo(md) {
-    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    var d = new Date(now.getFullYear(), md[0], md[1]);
-    if ((d - today) / 86400000 < -7) d.setFullYear(d.getFullYear() + 1);
-    return Math.round((d - today) / 86400000);
-  }
+  var daysTo = D.daysTo;
+
   function seasonItems(x) { return x.plants ? items().filter(function (it) { return x.plants.indexOf(it.plant) >= 0; }).map(function (it) { return it.id; }) : null; }
   function seasonCards() {
     var have = (shop().promos || []).map(function (p) { return p.id; });

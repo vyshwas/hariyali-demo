@@ -537,13 +537,13 @@
 }
 
 /* ---------- Light, card-based skin (Dec 12): banner, distance chip, white cards ---------- */
-.hero { display: grid; grid-template-columns: 1fr 132px; align-items: center; gap: 8px; margin-bottom: 14px; padding: 16px 12px 14px 18px; border-radius: var(--r-m);
+.nudge { display: grid; grid-template-columns: 1fr 132px; align-items: center; gap: 8px; margin-bottom: 14px; padding: 16px 12px 14px 18px; border-radius: var(--r-m);
   background: color-mix(in srgb, var(--leaf) 34%, var(--paper)); border: 1px solid color-mix(in srgb, var(--leaf) 70%, var(--paper)); overflow: hidden; }
-.hero-txt { display: grid; gap: 4px; min-width: 0; }
-.hero-tag { justify-self: start; padding: 3px 10px; border-radius: var(--r-pill); background: var(--shadenet); color: var(--paper); font-size: var(--fs-micro); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.hero-t { margin-top: 4px; font-family: var(--font-display); font-weight: 700; font-stretch: 86%; font-size: 1.375rem; line-height: 1.1; color: var(--shadenet-deep); }
-.hero-s { color: var(--granite); font-size: var(--fs-caption); font-weight: 600; }
-.hero-art { width: 132px; height: 96px; }
+.nudge-txt { display: grid; gap: 4px; min-width: 0; }
+.nudge-tag { justify-self: start; padding: 3px 10px; border-radius: var(--r-pill); background: var(--shadenet); color: var(--paper); font-size: var(--fs-micro); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.nudge-t { margin-top: 4px; font-family: var(--font-display); font-weight: 700; font-stretch: 86%; font-size: 1.375rem; line-height: 1.1; color: var(--shadenet-deep); }
+.nudge-s { color: var(--granite); font-size: var(--fs-caption); font-weight: 600; }
+.nudge-art { width: 132px; height: 96px; }
 .ha-ring { fill: color-mix(in srgb, var(--paper) 55%, transparent); }
 .ha-ring2 { fill: color-mix(in srgb, var(--paper) 70%, transparent); }
 .ha-leaf { fill: var(--shadenet); }
@@ -571,3 +571,17 @@
 .disc-card--soft .disc-ic { background: var(--shadenet); color: var(--paper); }
 .disc-card--soft .disc-t { color: var(--shadenet-deep); }
 .mrow { padding-left: 2px; }
+
+/* Nudge on top of home, list heading with the counts, distance in a sheet */
+.nudge { margin-bottom: 16px; }
+.nudge-t { font-size: 1.25rem; }
+.nudge-go { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); margin-top: 6px; padding: 0 16px; border-radius: var(--r-pill);
+  background: var(--shadenet); color: var(--paper); font-weight: 680; font-size: .875rem; }
+.nudge-go:hover { background: var(--shadenet-deep); }
+.list-head { margin: 24px 0 12px; }
+.list-head .home-h { margin: 0; }
+.list-sub { margin-top: 2px; color: var(--granite); font-size: var(--fs-caption); font-weight: 600; }
+.fchip--dist { color: var(--shadenet-deep); border-color: color-mix(in srgb, var(--shadenet) 40%, var(--mist)); }
+.sheet--dist .dist { margin-top: 4px; border: 0; padding: 0; background: none; max-width: none; }
+.dist-note { margin-top: 10px; }
+.dist-go { margin-top: 16px; }
