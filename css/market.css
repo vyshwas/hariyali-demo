@@ -27,6 +27,11 @@
 .loc-lede { max-width: 32ch; }
 .loc-manual { align-self: center; }
 .loc-status { min-height: 18px; align-self: center; }
+.out-act { display: flex; flex-direction: column; gap: 10px; }
+.scr--outside .loc-status { text-align: center; max-width: 34ch; }
+.loc-soon { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--mist); color: var(--granite); font-size: var(--fs-micro); font-weight: 620; vertical-align: middle; }
+.area-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 8px 64px 8px 14px; background: var(--canopy); color: var(--paper); font-size: var(--fs-caption); line-height: 1.35; }
+.area-strip-b { color: var(--leaf); font-weight: 620; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; padding: 0 4px; }
 .loc-msg { margin-bottom: 14px; }
 .loc-row { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: center; width: 100%; padding: 12px 0; min-height: 56px; border-bottom: 1px solid var(--mist); }
 .loc-row > span { display: grid; gap: 2px; }

@@ -1,7 +1,7 @@
 /* Presenter: the investor chapter rail (desktop) and the "About this demo" dialog (all sizes). */
 (function () {
   var D = HD;
-  var active = Core.state.chapter || 1;
+  var active = Math.min(Core.state.chapter || 1, D.chapters.length);
 
   function tagHtml(t) {
     var kind = t[0];
@@ -111,7 +111,7 @@
     var c = D.chapters[active - 1];
     Core.openSheet({
       title: 'About this demo', dark: true,
-      html: '<p class="t-body-l">A clickable demo of Hariyali. The nurseries, their prices and delivery terms are fictional. So are the business client, Dr. Meera Rao, and the gardener, Ravi Kumar.</p>' +
+      html: '<p class="t-body-l">A clickable demo of Hariyali. The nurseries, their prices and delivery terms are fictional.' + (D.spaceSetup ? ' So are the business client, Dr. Meera Rao, and the gardener, Ravi Kumar.' : '') + '</p>' +
         '<ul class="about-list">' +
         '<li><span data-icon="camera"></span><span>The clinic reception and the nursery are real places photographed by others and used for illustration. They are not Hariyali clients or partners.</span></li>' +
         '<li><span data-icon="leaf"></span><span>Plants in the preview are representative. A gardener confirms each spot with a light meter.</span></li>' +
@@ -120,6 +120,7 @@
         '<div class="row"><div class="row-main"><p class="row-title">Reduce motion</p></div><button class="switch" type="button" role="switch" id="switchReduce" aria-checked="' + (Core.state.reduce ? 'true' : 'false') + '" aria-label="Reduce motion"></button></div>' +
         otherLink('btn btn--ghost-dark btn--block') +
         '<button class="btn btn--ghost-dark btn--block" type="button" id="aboutCredits">Credits and licences</button>' +
+        '<button class="btn btn--ghost-dark btn--block" type="button" id="aboutTrack">Download test data (this device)</button>' +
         '<button class="btn btn--ghost-dark btn--block" type="button" id="aboutReset">Reset demo</button></div>' +
         '<div class="about-chapters" id="aboutChapters"><p class="section-title">Investor chapters</p>' +
         '<ol class="chapter-chips">' + D.chapters.map(function (k) {
@@ -127,6 +128,10 @@
         }).join('') + '</ol>' + body(c) + '</div>',
       onOpen: function (sheet) {
         sheet.querySelector('#switchReduce').addEventListener('click', toggleReduce);
+        sheet.querySelector('#aboutTrack').addEventListener('click', function () {
+          var n = window.Track ? Track.download() : 0;
+          Core.toast(n ? 'Saved ' + n + ' recorded events as a file.' : 'Nothing recorded on this device yet.');
+        });
         sheet.querySelector('#aboutCredits').addEventListener('click', function () { Core.closeSheet(true); Router.go('credits'); });
         sheet.querySelector('#aboutReset').addEventListener('click', function () { Core.closeSheet(true); resetDemo(); });
         Core.$$('[data-chapter-go]', sheet).forEach(function (b) {

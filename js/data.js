@@ -196,8 +196,12 @@
   /* The other app of the pair: the presenter shows a link to it (opens in a new tab so both sit side by side). */
   D.otherApp = { label: 'Open the nursery app', href: 'seller/' };
 
+  /* "Set up a space" (the business flow) is switched off for now: its home card and investor chapter are hidden.
+     The screens stay in the code; set this to true to bring both back. */
+  D.spaceSetup = false;
+
   D.chapters = [
-    { n: 1, name: 'The problem', screens: ['splash', 'locate'],
+    { n: 1, name: 'The problem', screens: ['splash', 'locate', 'outside'],
       claim: 'People want plants from the nursery down the road, but they cannot order from it.',
       lines: ['Local nurseries have the stock and the prices, but no way to be found or ordered from on a phone.', 'Online plant brands sell their own stock and often ship it across states. Buyers complain about plants that arrive dead, smaller than shown, or unlike the photo.'],
       evidence: [{ num: 'Dead on arrival', text: 'is a recurring complaint in public reviews of online plant sellers (Trustpilot, Reddit r/GardeningIndia2).', kind: 'reported', src: 'Public reviews, read Dec 2026' }] },
@@ -235,6 +239,10 @@
       evidence: [{ num: '3 comparables', text: 'funding as reported by Business Today, Inc42, YourStory and Outlook Business. Check the figures before quoting them.', kind: 'reported', src: 'Press reports' }],
       ask: true }
   ];
+  if (!D.spaceSetup) {
+    D.chapters = D.chapters.filter(function (c) { return c.name !== 'For businesses'; });
+    D.chapters.forEach(function (c, i) { c.n = i + 1; });
+  }
 
   window.HD = D;
 })();

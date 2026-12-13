@@ -6,6 +6,8 @@
 
   /* ---------- Small helpers ---------- */
   function nid() { return S.nursery || 'n1'; }
+  /* Usability tracking: never lets an error reach the app. */
+  function tk(n, p) { try { if (window.Track) Track.event(n, p); } catch (e) { /* ignore */ } }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function tot(o) { return (o.sub || 0) + (o.fee || 0) - (o.discount || 0); }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
@@ -236,7 +238,7 @@
         '<button class="btn btn--block s-sheet-go" type="button" id="dcGo">Tell the buyer</button>' });
     bindRadios(sh.el, 'reason', function (v) { reason = v; });
     sh.el.querySelector('#dcGo').addEventListener('click', function () {
-      Bus.updateOrder(id, { status: 'rejected', reason: names[reason], rejectReason: names[reason], rejectedAt: new Date().toISOString() });
+      tk('order_declined'); Bus.updateOrder(id, { status: 'rejected', reason: names[reason], rejectReason: names[reason], rejectedAt: new Date().toISOString() });
       closeSheet(); notify('Order declined. The buyer is told.');
       if (Router.current() === 'order') Router.go('orders');
     });
@@ -244,7 +246,7 @@
 
   function acceptOrder(id) {
     var o = Bus.order(id);
-    Bus.updateOrder(id, { status: 'accepted', step: 0, acceptedAt: new Date().toISOString() });
+    Bus.updateOrder(id, { status: 'accepted', step: 0, acceptedAt: new Date().toISOString() }); tk('order_accepted');
     var gone = o ? takeStock(o.lines) : [];
     notify('Order accepted. Start packing.' + (gone.length ? ' ' + gone.join(', ') + ' is now sold out.' : ''));
   }
@@ -265,7 +267,8 @@
           '</div>' +
         '</div><div class="scr-foot"><button class="btn btn--leaf btn--block" type="button" id="siGo">Sign in to ' + n.name + '</button></div></section>';
       host.querySelector('#siGo').addEventListener('click', function () {
-        S.signedIn = true; Core.save(); checkNew(true); Router.go('today');
+        S.signedIn = true; Core.save(); checkNew(true); tk('sign_in');
+        Router.go('today');
       });
     }
   });
@@ -434,7 +437,7 @@
         '<button class="link-btn s-pk-sample" type="button" id="pkSample">No camera here? Use the catalogue photo</button>' +
         '<button class="btn btn--block btn--ghost" type="button" id="pkSkip">Mark packed without a photo</button>' });
     function go(photo) {
-      Bus.updateOrder(o.id, { step: 1, packPhoto: photo, packedAt: new Date().toISOString() });
+      tk('order_packed'); Bus.updateOrder(o.id, { step: 1, packPhoto: photo, packedAt: new Date().toISOString() });
       if (!Bus.saved() && photo) { Bus.updateOrder(o.id, { step: 1, packPhoto: true, packedAt: new Date().toISOString() }); }
       closeSheet(); notify(photo ? 'Packed. The buyer can see your photo.' : 'Packed. Next: send it out.');
     }
@@ -458,7 +461,7 @@
         '<button class="btn btn--block s-sheet-go" type="button" id="cwGo">Out for delivery</button>' });
     bindRadios(sh.el, 'who', function (v) { who = v; });
     sh.el.querySelector('#cwGo').addEventListener('click', function () {
-      Bus.updateOrder(o.id, { step: 2, deliveredBy: who, outAt: new Date().toISOString() }); closeSheet(); notify('Out for delivery. The buyer is told.');
+      tk('order_out'); Bus.updateOrder(o.id, { step: 2, deliveredBy: who, outAt: new Date().toISOString() }); closeSheet(); notify('Out for delivery. The buyer is told.');
     });
   }
   function reply(o, kind) {
@@ -528,7 +531,7 @@
       on('#odDecline', function () { declineSheet(o.id); });
       on('#odPack', function () { packSheet(o); });
       on('#odOut', function () { courierSheet(o); });
-      on('#odDone', function () { Bus.updateOrder(o.id, { step: 3, deliveredAt: new Date().toISOString() }); notify(o.pay === 'cod' ? 'Delivered. Cash collected.' : 'Delivered. Well done.'); });
+      on('#odDone', function () { tk('order_delivered'); Bus.updateOrder(o.id, { step: 3, deliveredAt: new Date().toISOString() }); notify(o.pay === 'cod' ? 'Delivered. Cash collected.' : 'Delivered. Well done.'); });
       on('#odCall', function () { callSheet(o); });
       $$('[data-reply]', root).forEach(function (b) { b.addEventListener('click', function () { reply(o, b.getAttribute('data-reply')); }); });
     }
@@ -570,7 +573,7 @@
           var id = b.id.slice(3), now = swOn(b);   /* now = in stock; flip it */
           var cur = itemMap()[id], patch = { soldOut: now };
           if (!now && cur && !cur.units) patch.units = 10;
-          Bus.setItem(nid(), id, patch);
+          Bus.setItem(nid(), id, patch); tk('stock_switched', { soldOut: now });
           notify(now ? 'Marked sold out. Buyers can\'t add it.' : 'Back in stock' + (patch.units ? ' with 10 units. Change the count on the item.' : '. Buyers can add it.'));
         });
       });
@@ -873,6 +876,7 @@
         if (err()) return;
         Bus.savePromo(nid(), { id: ex ? ex.id : (draft && draft.seasonId) || 'pr-' + Date.now().toString(36), title: String(st.title).trim(), kind: st.kind, value: st.kind === 'freeDelivery' ? 0 : +st.value,
           min: +st.min, items: st.some ? st.pick.slice() : null, active: ex ? ex.active !== false : true });
+        tk('offer_created', { kind: st.kind, edit: !!ex });
         notify('Offer saved. Buyers see it now.'); Router.go('promos');
       });
       var del = root.querySelector('#pmDel');
@@ -945,7 +949,7 @@
         var lines = its.filter(function (it) { return qty[it.id]; }).map(function (it) { return { id: it.id, qty: qty[it.id], price: it.price }; });
         saved = { id: id, orderId: id, ref: 'W', n: nid(), source: 'walkin', lines: lines, count: t.count, sub: t.sum, fee: 0, discount: 0, pay: pay, area: null,
           placedAt: new Date().toISOString(), status: 'accepted', step: 3, report: null };
-        Bus.addOrder(saved); var gone = takeStock(lines); paintDone();
+        Bus.addOrder(saved); tk('walkin_bill', { total: tot(saved), items: t.count, pay: pay }); var gone = takeStock(lines); paintDone();
         if (gone.length) setTimeout(function () { notify(gone.join(', ') + ' is now sold out.'); }, 1800);
         var sc = host.querySelector('.scr'); if (sc) { sc.setAttribute('tabindex', '-1'); sc.focus({ preventScroll: true }); }
         notify('Sale saved: ' + rupee(tot(saved)));

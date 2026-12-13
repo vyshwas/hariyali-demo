@@ -403,7 +403,7 @@
     act: function (a, el, repaint) {
       var id = el.getAttribute('data-id'), it = itemById(id);
       if ((a === 'soldout' || a === 'instock') && window.Bus) {
-        Bus.setItem(nid(), id, { soldOut: a === 'soldout' });
+        Bus.setItem(nid(), id, { soldOut: a === 'soldout' }); try { if (window.Track) Track.event('stock_switched', { soldOut: a === 'soldout', via: 'insights' }); } catch (e) { /* ignore */ }
         Core.toast(a === 'soldout' ? (it ? itemLabel(it) : 'Plant') + ' is marked sold out. Buyers will see it.' : (it ? itemLabel(it) : 'Plant') + ' is back in stock.');
         repaint();
       }

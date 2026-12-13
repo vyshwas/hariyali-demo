@@ -84,6 +84,7 @@
       });
       root.querySelector('#fGo').addEventListener('click', function () {
         S.finder = a; S.search = { label: 'your answers', preset: a, finder: true }; Core.save();
+        try { if (window.Track) Track.event('finder_used', { answered: D.finderQs.filter(function (q) { return a[q.key]; }).length }); } catch (e) { /* ignore */ }
         Router.go('results', { force: true });
       });
     }

@@ -8,8 +8,10 @@
   function qty(id) { return (S.cart && S.cart[id]) || 0; }
   function setQty(id, n) {
     var c = Object.assign({}, S.cart || {});
+    var was = (S.cart && S.cart[id]) || 0;
     if (n <= 0) delete c[id]; else c[id] = n;
     S.cart = c; Core.save();
+    try { var it = D.itemById(id); track(n > was ? 'add_to_cart' : 'remove_from_cart', { item: id, nursery: it && it.nursery, qty: n }); } catch (e) { /* ignore */ }
   }
   function groups() {
     var out = {};
@@ -171,24 +173,43 @@
         '<button class="loc-row loc-row--gps" type="button" id="locGps">' + Icon('target', 20) + '<span><span class="row-title">Use my current location</span><span class="row-sub">Uses your phone\'s location</span></span></button>' +
         '<p class="section-title loc-sub">Areas we serve</p>' +
         '<ul class="loc-list" id="locList">' + D.manualAreas.map(function (a, i) {
-          return '<li><button class="loc-row" type="button" data-area="' + i + '">' + Icon('pin', 20) + '<span><span class="row-title">' + a.area + '</span><span class="row-sub">' + a.line + '</span></span></button></li>';
-        }).join('') + '</ul>',
+          var soon = a.serving === false;
+          return '<li><button class="loc-row" type="button" data-area="' + i + '">' + Icon('pin', 20) + '<span><span class="row-title">' + a.area + (soon ? ' <span class="loc-soon">Coming soon</span>' : '') + '</span><span class="row-sub">' + a.line + '</span></span></button></li>';
+        }).join('') + '</ul>' +
+        '<ul class="loc-list" id="locNone" hidden><li><button class="loc-row" type="button" id="locNoneBtn" data-track-mask>' + Icon('pin', 20) + '<span><span class="row-title" id="locNoneT"></span><span class="row-sub">Tell us you want Hariyali there</span></span></button></li></ul>',
       focus: '#locSearch',
       onOpen: function (sheet) {
         var input = sheet.querySelector('#locSearch');
         input.addEventListener('input', function () {
           var q = input.value.trim().toLowerCase();
-          Core.$$('[data-area]', sheet).forEach(function (b) { b.parentNode.hidden = !!q && b.textContent.toLowerCase().indexOf(q) < 0; });
+          var shown = 0;
+          Core.$$('[data-area]', sheet).forEach(function (b) { var h = !!q && b.textContent.toLowerCase().indexOf(q) < 0; b.parentNode.hidden = h; if (!h) shown++; });
+          var none = sheet.querySelector('#locNone');
+          none.hidden = !(q && !shown);
+          if (!none.hidden) sheet.querySelector('#locNoneT').textContent = 'We\'re not in ' + input.value.trim().slice(0, 40) + ' yet';
         });
         sheet.addEventListener('click', function (e) {
           var a = e.target.closest('[data-area]');
-          if (a) { var m = D.manualAreas[+a.getAttribute('data-area')]; setLoc({ area: m.area, line: m.line, source: 'manual' }); Core.closeSheet(true); Router.go('home', { force: Router.current() === 'home' }); }
+          if (a) {
+            var m = D.manualAreas[+a.getAttribute('data-area')];
+            if (m.serving === false) { track('location', { result: 'manual-soon', area: m.area }); S.outside = { km: null, area: m.area }; Core.save(); Core.closeSheet(true); Router.go('outside', { force: true }); return; }
+            track('location', { result: 'manual', area: m.area });
+            setLoc({ area: m.area, line: m.line, source: 'manual' }); Core.closeSheet(true); Router.go('home', { force: Router.current() === 'home' });
+          }
+          if (e.target.closest('#locNoneBtn')) {
+            var tx = input.value.trim().slice(0, 40);
+            track('location', { result: 'manual-none' });
+            S.outside = { km: null, area: tx, typed: true }; Core.save(); Core.closeSheet(true); Router.go('outside', { force: true });
+          }
           if (e.target.closest('#locGps')) { Core.closeSheet(true); detect(); }
         });
       }
     });
   }
   function setLoc(l) { S.loc = l; Core.save(); }
+  /* Safe wrapper: tracking can never break the app. */
+  function track(n, p) { try { if (window.Track) Track.event(n, p); } catch (e) { /* ignore */ } }
+  var FAR_LIMIT_KM = 15;   /* farther than this from HSR Layout, the demo says it is not in your area yet */
 
   /* Real geolocation. Distances in the demo stay fixed around HSR Layout; we say so if you are elsewhere. */
   function distKm(a, b, c, d) {
@@ -208,17 +229,23 @@
       var c = pos.coords, A = D.demoArea;
       var km = distKm(c.latitude, c.longitude, A.lat, A.lng);
       if (km <= 6) {
+        track('location', { result: 'in-area' });
         setLoc({ area: A.area, line: 'Near you · ' + A.line, source: 'gps' });
         Router.go('home');
-      } else {
+      } else if (km <= FAR_LIMIT_KM) {
+        track('location', { result: 'far', km: Math.round(km) });
         setLoc({ area: A.area, line: A.line, source: 'gps-far' });
         Router.go('home');
-        setTimeout(function () { Core.toast('You are ' + Math.round(km) + ' km from HSR Layout. Hariyali starts there, so these are nurseries around HSR Layout, Bengaluru.'); }, 400);
+      } else {
+        track('location', { result: 'far', km: Math.round(km) });
+        S.outside = { km: Math.round(km), area: '' }; Core.save();
+        Router.go('outside', { force: true });
       }
     }, function (err) {
       if (btn) { btn.disabled = false; btn.querySelector('.btn-label').textContent = 'Use my current location'; }
       document.getElementById('app').setAttribute('data-state', 'ready');
       say('');
+      track('location', { result: err && err.code === 1 ? 'denied' : 'error' });
       locationSheet(err && err.code === 1 ? 'Location is turned off for this page. No problem, pick your area.' : 'We could not find your location. Pick your area instead.');
     }, { enableHighAccuracy: false, timeout: 9000, maximumAge: 600000 });
   }
@@ -244,6 +271,46 @@
         '</div></section>';
       host.querySelector('#locDetect').addEventListener('click', detect);
       host.querySelector('#locManual').addEventListener('click', function () { locationSheet(); });
+    }
+  });
+
+  /* ---------------- Screen: outside (GPS or typed area is outside the demo area) ---------------- */
+  Router.register('outside', {
+    tone: 'dark', title: 'Not in your area yet',
+    render: function (host) {
+      var o = S.outside || {}, km = o.km, A = D.demoArea;
+      var lede = km ? 'We\'re starting in ' + A.area + ', Bengaluru. You\'re about ' + km + ' km away.' : 'We\'re starting in ' + A.area + ', Bengaluru' + (o.area ? ', not in ' + o.area + ' yet' : '') + '.';
+      host.innerHTML =
+        '<section class="scr scr--locate scr--outside dark on-dark">' +
+        '<div class="loc-hero" aria-hidden="true"><span class="loc-ring r1"></span><span class="loc-ring r2"></span><span class="loc-ring r3"></span><span class="loc-pin">' + Icon('pin', 40) + '</span></div>' +
+        '<div class="loc-body">' +
+          Logo({ variant: 'lockup', tone: 'dark', size: 24 }) +
+          '<h1 class="t-display-xl loc-h1">Hariyali isn\'t in your area yet</h1>' +
+          '<p class="t-body-l muted loc-lede">' + lede + (km ? ' Your location stays on this phone.' : '') + '</p>' +
+          '<div class="out-act">' +
+            '<button class="btn btn--leaf btn--block" type="button" id="outNotify">Notify me when you\'re here</button>' +
+            '<button class="btn btn--ghost-dark btn--block" type="button" id="outLook">Look around HSR Layout anyway</button>' +
+          '</div>' +
+          '<p class="label loc-status" id="outStatus" role="status" aria-live="polite"></p>' +
+          '<button class="link-btn loc-manual" type="button" id="outChange">Choose a different area</button>' +
+        '</div></section>';
+      function paintDone() {
+        host.querySelector('#outNotify').hidden = true;
+        var counted = false; try { counted = !!window.Track && Track.consent() === 'ok'; } catch (e) { /* ignore */ }
+        host.querySelector('#outStatus').textContent = counted ? 'Noted, thank you. We\'ve counted your area. This test collects no contact details, so there is nothing more to fill in.' : 'Thank you. This test collects no contact details, so check back on this page as we add areas.';
+      }
+      if (S.waitlisted) paintDone();
+      host.querySelector('#outNotify').addEventListener('click', function () {
+        S.waitlisted = true; Core.save();
+        track('waitlist', { km: km || null, area: o.typed ? null : (o.area || null) });   /* typed text is never sent */
+        paintDone(); host.querySelector('#outLook').focus();
+      });
+      host.querySelector('#outLook').addEventListener('click', function () {
+        track('demo_visit', { km: km || null });
+        setLoc({ area: A.area, line: A.line, source: 'demo-visit' });
+        Router.go('home');
+      });
+      host.querySelector('#outChange').addEventListener('click', function () { locationSheet(); });
     }
   });
 
@@ -371,6 +438,8 @@
       var dm = distM();
       host.innerHTML =
         '<section class="scr scr--home">' +
+        ((L.source === 'demo-visit' || L.source === 'gps-far') ?
+          '<div class="area-strip" role="note"><span class="area-strip-t">You\'re browsing HSR Layout, Bengaluru. Hariyali doesn\'t deliver to you yet.</span> <button class="area-strip-b" type="button" data-go="locate">Change</button></div>' : '') +
         '<header class="home-head">' +
           '<button class="addr" type="button" id="addrBtn" aria-label="Delivery location: ' + L.area + '. Change">' +
             '<span class="addr-pin">' + Icon('pin', 22) + '</span>' +
@@ -396,9 +465,9 @@
           }).join('') + '</div>' +
           '<div class="list-head"><div><h2 class="home-h home-count" id="homeCount" aria-live="polite"></h2><p class="list-sub" id="homeSub"></p></div></div>' +
           '<div id="nlist"></div>' +
-          '<button class="biz-card" type="button" data-go="welcome">' +
+          (D.spaceSetup ? '<button class="biz-card" type="button" data-go="welcome">' +
             '<span><span class="row-title">Set up a space</span><span class="row-sub">A café, clinic or office: plants chosen for the space, and cared for after.</span></span>' +
-            Icon('arrow-right', 20) + '</button>' +
+            Icon('arrow-right', 20) + '</button>' : '') +
         '</div>' +
         '<div class="cartbar-slot" id="cartbarSlot"></div>' +
         '</section>';
@@ -573,6 +642,7 @@
     tone: 'light', back: 'home',
     render: function (host) {
       var n = D.nurseryById(S.shop) || D.nurseriesM[0];
+      track('nursery_open', { nursery: n.id });
       if (S.shopSeen !== n.id) { S.shopSeen = n.id; S.shopCat = 'all'; S.shopF = {}; Core.save(); }
       var r = n.rule;
       host.innerHTML =
@@ -687,6 +757,7 @@
   Router.register('cart', {
     tone: 'light', back: 'home',
     render: function (host) {
+      try { var t0 = totals(); track('cart_open', { items: t0.count, nurseries: t0.nurseries }); } catch (e) { /* ignore */ }
       host.innerHTML = '<section class="scr scr--cart">' + Core.topbar({ back: 'home', title: 'Cart' }) +
         '<div class="scr-body" id="cartBody"></div><div class="scr-foot" id="cartFoot"></div></section>';
       var root = host.querySelector('.scr');
@@ -771,6 +842,7 @@
         buyer: { name: buyer.name, phone: maskPhone(buyer.phone), address: buyer.address } });
     });
     sendToSheet(S.lastOrder);
+    track('order_placed', { total: t.pay, nurseries: t.g.length, method: method });
   }
   function openPay(t) {
     clearPay();
@@ -799,6 +871,7 @@
     render: function (host) {
       var t = totals(), L = loc();
       if (!t.count) { host.innerHTML = '<section class="scr">' + Core.topbar({ back: 'home', title: 'Checkout' }) + '<div class="scr-body"><div class="empty empty--cart">' + Icon('bag', 40) + '<h1 class="t-title">Nothing to check out.</h1></div></div><div class="scr-foot"><button class="btn btn--block" type="button" data-go="home">See nurseries near you</button></div></section>'; return; }
+      track('checkout_start', { total: t.pay, nurseries: t.nurseries, items: t.count });
       var method = S.pay || 'upi', c = contactOf();
       function field(id, key, label, type, extra, val, opt) {
         return '<div class="field co-field"><label class="field-label" for="' + id + '">' + label + (opt ? ' <span class="co-opt">(optional)</span>' : '') + '</label>' +
